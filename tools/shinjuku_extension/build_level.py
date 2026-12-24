@@ -409,6 +409,29 @@ def main():
     bridge = hermite(yama[kb], hb * gap, [jx, jz], th * gap, 30)
     yama = np.concatenate([yama[:kb], bridge[:-1]])
 
+    # ---- 4b. Miyashita underpass: the street leg ducks under the Yamanote
+    # viaduct. The viaduct bay GLB stands on one central pier per 24 m span
+    # (pier centres on the original bay grid), so slide the crossing so all
+    # three lanes pass mid-span between two piers.
+    obays = base['meta']['heroArchSlots']['yamanoteViaductBays']
+    viaduct_line = [list(map(float, q)) for q in yama] + \
+        [[b['pos'][0], b['pos'][2]] for b in sorted(obays, key=lambda b: b['pos'][2])]
+    vgrid = Grid([viaduct_line[:len(yama)], viaduct_line[len(yama):]], 40)
+    cross = [i for i, q in enumerate(street) if q[1] > -700 and vgrid.dist(q[0], q[1], 60) < 8]
+    if cross:
+        c = street[cross[len(cross) // 2]]
+        b1 = min(obays, key=lambda b: (b['pos'][0] - c[0]) ** 2 + (b['pos'][2] - c[1]) ** 2)
+        pz = b1['pos'][2]
+        # mid-span target: half a bay (12 m) north or south of the nearest pier
+        target = pz - 12.0 if c[1] < pz else pz + 12.0
+        dz = target - c[1]
+        for i, q in enumerate(street):
+            d = vgrid.dist(q[0], q[1], 60)
+            if d < 45 and q[1] > -700:
+                w = 0.5 * (1 + math.cos(math.pi * d / 45))
+                street[i] = [q[0], q[1] + dz * w]
+        print(f'underpass at z {c[1]:.1f} -> {target:.1f} (pier {pz:.1f})', file=sys.stderr)
+
     # ---- 5. assemble the new section polyline with heights / surfaces
     sec = []  # x, y, z, surface, width
     for p in street:
@@ -462,6 +485,16 @@ def main():
     s_ramp1 = max(s for s, k in surf if k == 'skyramp')
     print(f'new section {sec_a:.0f}..{sec_b:.0f} m (+{DS:.0f} m), ramp {s_ramp0:.0f}..{s_ramp1:.0f}',
           file=sys.stderr)
+
+    under = []  # s ranges where the street runs beneath the viaduct
+    for w in new_wps:
+        if w['surface'] == 'street' and vgrid.dist(w['x'], w['z'], 60) < 12:
+            under.append(w['s'])
+    under_rng = (min(under) - 45, max(under) + 45) if under else (-1, -1)
+    print(f'underpass s {under_rng}', file=sys.stderr)
+
+    def clear_of_underpass(a, b):
+        return b < under_rng[0] or a > under_rng[1]
 
     def shift_s(v):
         if v is None:
@@ -529,6 +562,10 @@ def main():
     def put(kind, tmpl_id, s_new, **over):
         t = T[tid(tmpl_id)]
         s_old = t.get('s', t.get('startS', t.get('launchS')))
+        span = (t.get('endS', s_old) - s_old)
+        elevated = kind in ('grindRails', 'wallRuns') or t.get('elevatedOverTraffic') or kind == 'slidePortals'
+        if elevated and not clear_of_underpass(s_new - 5, s_new + span + 5):
+            return None
         o = transplant(t, old, new, s_old, s_new)
         counter[kind] += 1
         o['id'] = f'shinjuku_{kind}_{counter[kind]}'
@@ -540,6 +577,8 @@ def main():
         w, t, r = T[tid(wall)], T[tid(tr)], T[tid(rail)]
         s0 = w['startS']
         ds = s_new - s0
+        if not clear_of_underpass(s_new - 5, r['endS'] + ds + 5):
+            return s_new
         wo = transplant(w, old, new, s0, s_new)
         to = transplant(t, old, new, t['launchS'], t['launchS'] + ds)
         ro = transplant(r, old, new, r['startS'], r['startS'] + ds)
@@ -583,7 +622,7 @@ def main():
         name = place_name(s)
         col = palette[k % len(palette)]
         put('pinGates', 'pin_2', s, color=col, label=name)
-        if k % 3 == 1 and s + 150 < street_end:
+        if k % 3 == 1 and s + 150 < street_end and clear_of_underpass(s, s + 150):
             e = combo_wall(s + 30, label=f'{name} AERIAL TRANSFER')
             put('boostRings', 'boost_2', s + 20, color=palette[(k + 2) % 6], label=f'{name} OVERDRIVE')
             s = max(s + 190, e + 30)
@@ -705,6 +744,8 @@ def main():
     def prop(kind, tmpl, s_new, **over):
         t = tp[tmpl]
         o = transplant(t, old, new, t['s'], s_new)
+        if vgrid.dist(o['pos'][0], o['pos'][2], 40) < 10 and o['pos'][1] < 1:
+            return None
         pc[kind] += 1
         o['id'] = f'shinjuku_{kind}_{pc[kind]}'
         o.update(over)
@@ -951,18 +992,18 @@ def main():
 
     # ---- 12. Yamanote viaduct bays along the new deck
     bays = lvl['meta']['heroArchSlots']['yamanoteViaductBays']
-    first_old = min(b['pos'][2] for b in bays)
-    s = s_ramp1 + 6
+    # continue the original 24 m bay grid north from the northernmost bay
+    nb0 = min(bays, key=lambda b: b['pos'][2])
+    s = new.project(nb0['pos'][0], nb0['pos'][2], sec_b - 400, sec_b + 200) - 24.0
     i = len(bays)
-    while s < sec_b - 12:
+    while s > s_ramp1 + 6:
         p, h = new.at(s)
-        if p[2] < first_old - 14:
-            bays.append({'id': f'yamanote_bay_{i + 1}', 'nodeName': 'YamanoteViaductBay',
-                         'index': float(i), 'pos': [r1(p[0]), 0.0, r1(p[2])], 'deckY': DECK_Y,
-                         'yaw': round(math.atan2(h[0], h[1]), 3), 'spanLength': 24.0, 'width': 13.0,
-                         'onRoute': True, 'way_id': 0.0})
-            i += 1
-        s += 24.0
+        bays.append({'id': f'yamanote_bay_{i + 1}', 'nodeName': 'YamanoteViaductBay',
+                     'index': float(i), 'pos': [r1(p[0]), 0.0, r1(p[2])], 'deckY': DECK_Y,
+                     'yaw': round(math.atan2(h[0], h[1]), 3), 'spanLength': 24.0, 'width': 13.0,
+                     'onRoute': True, 'way_id': 0.0})
+        i += 1
+        s -= 24.0
 
     # ---- 13. side streets near the new section (rendered as damp OSM roads)
     ways = lvl['streets']['ways']
