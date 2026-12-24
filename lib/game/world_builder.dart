@@ -112,6 +112,8 @@ class ShibuyaWorld {
     _secondaryRoads();
     _transferGuides();
     _ringPiers();
+    _skyRampDeck();
+    _parkTrees();
     _barriers();
     _distantSkyline();
     glbWorld = GlbWorld(this, glb)..build();
@@ -162,9 +164,21 @@ class ShibuyaWorld {
     final up = vm.Vector3(0, 1, 0);
     // ShibuyaMirrorWetAsphalt: 1180 m dark slate tarmac (#111C2D).
     final asphalt = MeshBuf();
-    asphalt.quad(w3(-590, 0, -590), w3(590, 0, -590), w3(590, 0, 590),
-        w3(-590, 0, 590), up,
-        u0: 0, v0: 0, u1: 1180 / 72, v1: 1180 / 72);
+    // The original 1180 m plane, grown to cover the Shinjuku extension. UVs
+    // stay world-anchored (u = (x + 590) / 72) so the world-space puddle map
+    // lines up exactly with the original and simply repeats every 1180 m.
+    var gx0 = -590.0, gx1 = 590.0, gz0 = -590.0;
+    const gz1 = 590.0;
+    final ext = level.meta['shinjukuExtension'] as Map<String, dynamic>?;
+    if (ext != null) {
+      final bb = ext['bbox'] as Map<String, dynamic>;
+      gx0 = math.min(gx0, (bb['minX'] as num).toDouble() - 700);
+      gx1 = math.max(gx1, (bb['maxX'] as num).toDouble() + 700);
+      gz0 = math.min(gz0, (bb['minZ'] as num).toDouble() - 900);
+    }
+    asphalt.quad(w3(gx0, 0, gz0), w3(gx1, 0, gz0), w3(gx1, 0, gz1),
+        w3(gx0, 0, gz1), up,
+        u0: (gx0 + 590) / 72, v0: (gz0 + 590) / 72, u1: (gx1 + 590) / 72, v1: (gz1 + 590) / 72);
     _add(
         asphalt,
         // roughness 1 x puddle map (A/B'd against the demo at 320/410).
@@ -580,6 +594,137 @@ class ShibuyaWorld {
 
 
 
+  // ------------------------------------------ park trees (extension)
+  /// Instanced low-poly trees filling the OSM park / forest polygons along
+  /// the Shinjuku extension (Meiji Jingu forest, Yoyogi, Shinjuku Gyoen),
+  /// so the Yamanote viaduct runs past a dark woodland instead of a void.
+  void _parkTrees() {
+    final parks = level.overview['parks'] as List<dynamic>? ?? const [];
+    final rnd = mulberry32(20261224);
+    final trunks = <vm.Matrix4>[], crowns = <vm.Matrix4>[];
+    bool inside(List<XZ> poly, double x, double z) {
+      var c = false;
+      for (int i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+        final a = poly[i], b = poly[j];
+        if ((a.z > z) != (b.z > z) && x < (b.x - a.x) * (z - a.z) / (b.z - a.z) + a.x) c = !c;
+      }
+      return c;
+    }
+
+    for (final p in parks) {
+      final poly = ShibuyaLevel.pts(p['points']);
+      if (poly.length < 3) continue;
+      double x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+      for (final q in poly) {
+        x0 = math.min(x0, q.x);
+        x1 = math.max(x1, q.x);
+        z0 = math.min(z0, q.z);
+        z1 = math.max(z1, q.z);
+      }
+      if (z1 > -180) continue; // the original Shibuya parks stay as they were
+      const step = 9.0;
+      for (double z = z0; z <= z1; z += step) {
+        for (double x = x0; x <= x1; x += step) {
+          final jx = x + (rnd() - 0.5) * step * 0.9, jz = z + (rnd() - 0.5) * step * 0.9;
+          final k = rnd(), hgt = 9 + rnd() * 13;
+          if (!inside(poly, jx, jz)) continue;
+          final d = _routeDistXZ(jx, jz);
+          if (d < 12.5 || d > 190) continue;
+          final r = 3.2 + k * 3.4;
+          trunks.add(vm.Matrix4.compose(vm.Vector3(jx, hgt * 0.3, jz), vm.Quaternion.identity(),
+              vm.Vector3(1, hgt * 0.6, 1)));
+          crowns.add(vm.Matrix4.compose(vm.Vector3(jx, hgt * 0.62, jz),
+              vm.Quaternion.axisAngle(vm.Vector3(0, 1, 0), k * 6.28), vm.Vector3(r, hgt * 0.42, r)));
+        }
+      }
+    }
+    if (crowns.isEmpty) return;
+    final tm = fs.InstancedMesh(
+        geometry: fs.CylinderGeometry(bottomRadius: 0.34, topRadius: 0.22, height: 1, radialSegments: 6),
+        material: pbr(hexColor('#2A2420'), roughness: 0.9));
+    final cm = fs.InstancedMesh(
+        geometry: fs.SphereGeometry(radius: 1, segments: 7, rings: 5),
+        material: pbr(hexColor('#18382E'), roughness: 0.86, emissive: hexColor('#06140F', 0.6)));
+    for (final m in trunks) {
+      tm.addInstance(m);
+    }
+    for (final m in crowns) {
+      cm.addInstance(m);
+    }
+    refRoot.add(fs.Node(name: 'ParkTreeTrunks')..addComponent(fs.InstancedMeshComponent(tm)));
+    refRoot.add(fs.Node(name: 'ParkTreeCrowns')..addComponent(fs.InstancedMeshComponent(cm)));
+  }
+
+  // ----------------------------------------- Shinjuku sky ramp (extension)
+  /// Concrete deck, parapets, neon edge strips and piers under the curving
+  /// `skyramp` waypoints that climb from Yasukuni-dori onto the Yamanote
+  /// viaduct at Shinjuku (the flat deck beyond uses the viaduct bays).
+  void _skyRampDeck() {
+    final w = level.waypoints;
+    final idx = <int>[
+      for (int i = 0; i < w.length; i++)
+        if (w[i].surface == 'skyramp') i
+    ];
+    if (idx.isEmpty) return;
+    final i0 = math.max(0, idx.first - 1), i1 = math.min(w.length - 1, idx.last + 3);
+    final deck = MeshBuf(), rail = MeshBuf(), glow = MeshBuf(), piers = MeshBuf();
+    const half = 6.5, thick = 0.95, parH = 1.1, parT = 0.32;
+    vm.Vector3 side(int i, double lat, double dy) {
+      final p = w[i];
+      // right = (-tz, tx) in the route frame
+      final rx = -p.tz, rz = p.tx;
+      final l = math.sqrt(rx * rx + rz * rz) + 1e-9;
+      return vm.Vector3(p.x + rx / l * lat, p.y + dy, p.z + rz / l * lat);
+    }
+
+    void strip(MeshBuf m, vm.Vector3 a0, vm.Vector3 b0, vm.Vector3 b1, vm.Vector3 a1, vm.Vector3 n) {
+      m.quad(a0, b0, b1, a1, n);
+    }
+
+    final up = vm.Vector3(0, 1, 0), down = vm.Vector3(0, -1, 0);
+    for (int i = i0; i < i1; i++) {
+      final j = i + 1;
+      final rx = -w[i].tz, rz = w[i].tx;
+      final out = vm.Vector3(rx, 0, rz)..normalize();
+      // deck top (hero runs at route y), underside and fascia
+      strip(deck, side(i, -half, -0.02), side(i, half, -0.02), side(j, half, -0.02), side(j, -half, -0.02), up);
+      strip(deck, side(i, -half, -thick), side(i, half, -thick), side(j, half, -thick), side(j, -half, -thick), down);
+      for (final sg in [-1.0, 1.0]) {
+        final n = out * sg;
+        strip(deck, side(i, sg * half, -thick), side(j, sg * half, -thick), side(j, sg * half, parH),
+            side(i, sg * half, parH), n);
+        strip(rail, side(i, sg * (half - parT), -0.02), side(j, sg * (half - parT), -0.02),
+            side(j, sg * (half - parT), parH), side(i, sg * (half - parT), parH), -n);
+        strip(rail, side(i, sg * (half - parT), parH), side(j, sg * (half - parT), parH),
+            side(j, sg * half, parH), side(i, sg * half, parH), up);
+        // neon edge strip along the inner parapet foot and top
+        strip(glow, side(i, sg * (half - parT - 0.01), 0.12), side(j, sg * (half - parT - 0.01), 0.12),
+            side(j, sg * (half - parT - 0.01), 0.22), side(i, sg * (half - parT - 0.01), 0.22), -n);
+        strip(glow, side(i, sg * (half - 0.1), parH + 0.01), side(j, sg * (half - 0.1), parH + 0.01),
+            side(j, sg * (half - 0.22), parH + 0.01), side(i, sg * (half - 0.22), parH + 0.01), up);
+      }
+    }
+    // piers every ~24 m where the deck clears the street
+    double acc = 24;
+    for (int i = i0; i < i1; i++) {
+      final a = w[i], b = w[i + 1];
+      acc += math.sqrt(math.pow(b.x - a.x, 2) + math.pow(b.z - a.z, 2));
+      if (acc < 24 || a.y - thick < 1.2) continue;
+      acc = 0;
+      final top = a.y - thick;
+      piers.cylinder(vm.Vector3(a.x, 0, a.z), vm.Vector3(a.x, top, a.z), 1.05, 1.25, seg: 12);
+      final rx = -a.tz, rz = a.tx;
+      piers.box(vm.Vector3(a.x, top - 0.45, a.z), vm.Vector3(1.6, 0.9, 11.6), math.atan2(rx, rz));
+    }
+    final concrete = pbr(hexColor('#2B3952'), roughness: 0.74, metallic: 0.08, emissive: hexColor('#0A1220', 0.35));
+    refRoot.add(fs.Node(name: 'ShinjukuSkyRampDeck', mesh: fs.Mesh(deck.build(), concrete)));
+    refRoot.add(fs.Node(name: 'ShinjukuSkyRampParapets',
+        mesh: fs.Mesh(rail.build(), pbr(hexColor('#334155'), roughness: 0.5, metallic: 0.5))));
+    refRoot.add(fs.Node(name: 'ShinjukuSkyRampPiers', mesh: fs.Mesh(piers.build(), concrete)));
+    refRoot.add(fs.Node(name: 'ShinjukuSkyRampNeon',
+        mesh: fs.Mesh(glow.build(), unlit(hexColor('#38BDF8', 2.4)))));
+  }
+
   // ----------------------------------- BoostRingCantileverPiers (demo)
   /// Steel cantilever piers for rings elevated over traffic (#1B2434,
   /// rough .42, metal .78).
@@ -780,6 +925,20 @@ class ShibuyaWorld {
         mesh: fs.Mesh(curbs.build(), pbr(hexColor('#243045'), roughness: 0.72, metallic: 0.3))));
   }
 
+  /// Distance from (x, z) to the route centreline (xz).
+  double _routeDistXZ(double x, double z) {
+    final w = level.waypoints;
+    var best = double.infinity;
+    for (int i = 0; i + 1 < w.length; i++) {
+      final a = w[i], b = w[i + 1];
+      final sx = b.x - a.x, sz = b.z - a.z, l = sx * sx + sz * sz;
+      final u = l > 1e-6 ? (((x - a.x) * sx + (z - a.z) * sz) / l).clamp(0.0, 1.0) : 0.0;
+      final dx = x - (a.x + u * sx), dz = z - (a.z + u * sz);
+      best = math.min(best, dx * dx + dz * dz);
+    }
+    return math.sqrt(best);
+  }
+
   // ------------------------------------- DistantTokyoSkyline360 (demo)
   void _distantSkyline() {
     // Mulberry32-seeded ring of 96 towers at r = 420..565 around the origin.
@@ -792,6 +951,9 @@ class ShibuyaWorld {
       final a = 18 + rnd() * 28, o = 16 + rnd() * 24;
       final h = 42 + math.pow(rnd(), 1.25) * 185;
       final cx = math.cos(t) * r, cz = math.sin(t) * r;
+      // Inside the Shinjuku extension the real OSM city stands here: keep
+      // the ring out of the route corridor (the RNG sequence is unchanged).
+      if (cz < -250 && _routeDistXZ(cx, cz) < 140) continue;
       // box rotated by -t about Y (three.js rotateY(-t))
       final ca = math.cos(-t), sa = math.sin(-t);
       XZ c(double lx, double lz) => XZ(cx + lx * ca + lz * sa, cz - lx * sa + lz * ca);

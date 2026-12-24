@@ -149,6 +149,13 @@ class _MinimapCanvasState extends State<_MinimapCanvas> {
     } else {
       tx = (hx * .62 + 31.16).clamp(-28.0, 225.0);
       tz = (hz + math.cos(heading) * 34).clamp(-145.0, 218.0);
+      // North of Miyashita (the Shinjuku extension) the map simply follows
+      // the hero; blend over 150 m so the view never jumps.
+      final f = ((-hz - 150) / 150).clamp(0.0, 1.0);
+      if (f > 0) {
+        tx += (hx - tx) * f;
+        tz += (hz + math.cos(heading) * 34 - tz) * f;
+      }
     }
     if (_cx == null ||
         math.sqrt(math.pow(tx - _cx!, 2) + math.pow(tz - _cz!, 2)) > 70) {
@@ -254,6 +261,16 @@ class _MinimapData {
       'st_tamagawa': 9,
       'st_dogenzaka': 10,
       'tr_shibuya_sta': 11,
+      // Shinjuku extension
+      'tr_shinjuku': 12,
+      'lm_kabukicho': 13,
+      'tr_harajuku': 14,
+      'tr_yoyogi': 15,
+      'pk_meiji_jingu': 16,
+      'pk_gyoen': 17,
+      'lm_docomo': 18,
+      'st_yasukuni': 19,
+      'st_omotesando': 20,
     };
     final src = (level.meta['mapLabels'] as List<dynamic>?) ??
         (level.minimap['landmarks'] as List<dynamic>);
@@ -322,10 +339,29 @@ class _MinimapPainter extends CustomPainter {
   double tZ(double z) => h * .5 + (z - cz) * zoom;
   Offset t(XZ p) => Offset(tX(p.x), tZ(p.z));
 
+  /// Cached xz bounds per polyline, so off-screen geometry (most of the
+  /// Shibuya-Shinjuku corridor) is skipped instead of re-pathed every frame.
+  static final Expando<List<double>> _bb = Expando();
+  static List<double> _bounds(List<XZ> l) {
+    var b = _bb[l];
+    if (b != null) return b;
+    double x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+    for (final q in l) {
+      x0 = math.min(x0, q.x);
+      x1 = math.max(x1, q.x);
+      z0 = math.min(z0, q.z);
+      z1 = math.max(z1, q.z);
+    }
+    return _bb[l] = b = [x0, x1, z0, z1];
+  }
+
   Path _lines(List<List<XZ>> lines, {bool close = false}) {
     final p = Path();
+    final hx = w * .5 / zoom + 8, hz = h * .5 / zoom + 8;
     for (final l in lines) {
       if (l.length < 2) continue;
+      final b = _bounds(l);
+      if (b[1] < cx - hx || b[0] > cx + hx || b[3] < cz - hz || b[2] > cz + hz) continue;
       p.moveTo(tX(l[0].x), tZ(l[0].z));
       for (int i = 1; i < l.length; i++) {
         p.lineTo(tX(l[i].x), tZ(l[i].z));

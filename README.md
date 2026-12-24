@@ -19,6 +19,7 @@ https://x.com/LucasGoldner/status/2124441656867082289
 2. **4-Phase 3D Neon Runner (`flutter_scene`)**
    - **SKY DROP**: Yellow 3D Pegman drops from above the Shibuya skyline with a glowing HDR pink/magenta trail as the camera swoops from an aerial city view into street level.
    - **SCRAMBLE CROSSING**: 3-lane neon runner across the diagonal zebra crosswalk and Center-Gai — weave around glowing Tokyo taxis & buses, jump (`Space` / swipe up) to vault roofs and roadblocks, slide (`S` / swipe down) under neon gates, and ignite roadside neon signs for combo multipliers.
+   - **SHIBUYA → SHINJUKU**: From Miyashita Park the run follows the real OpenStreetMap streets north up Meiji-dori through Harajuku/Jingumae, Kitasando and Shinjuku 3-chome, turns west along Yasukuni-dori past Kabukicho, climbs a neon sky ramp onto the Yamanote Line at the Shinjuku Ogado, then races back south on the Yamanote viaduct past Yoyogi, the Meiji Jingu forest and Harajuku Station (~2,400 real OSM buildings, Nishi-Shinjuku skyline, side streets, parks).
    - **YAMANOTE GRIND**: Elevated neon-green Yamanote Line rails above Shibuya Station with rail-spark trails and overhead gantries.
    - **GOOGLE TOKYO**: Final sprint into **Shibuya Stream – Google Tokyo** with a celebratory four-color neon light cascade.
 3. **HUD & Controls**
@@ -26,6 +27,14 @@ https://x.com/LucasGoldner/status/2124441656867082289
    - Top-right controls: `AUDIO ON/OFF` toggle and pause/menu button.
    - **Desktop / Web**: `A` / `D` (or `←` / `→`) Lanes · `Space` / `W` / `↑` Jump & Roof Vault · `S` / `↓` Slide · `Esc` Pause.
    - **iOS / Touch**: Swipe left/right to switch lanes, swipe up to jump/vault, swipe down to slide.
+
+## Regenerating the Shinjuku extension
+
+The extended level is generated from OpenStreetMap extracts stored in `tools/shinjuku_extension/`:
+
+```bash
+python3 -I tools/shinjuku_extension/build_level.py
+```
 
 ## Requirements
 

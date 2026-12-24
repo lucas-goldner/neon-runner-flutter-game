@@ -67,7 +67,7 @@ class LoadingScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: 10),
                     Text(
-                      'Shibuya Crossing → Google Tokyo',
+                      'Shibuya → Shinjuku → Google Tokyo',
                       style: Ui.ui(
                         14,
                         weight: FontWeight.w500,

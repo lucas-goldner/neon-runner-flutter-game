@@ -171,7 +171,7 @@ class _NeonScrambleGameScreenState extends State<NeonScrambleGameScreen>
       if (!_state.autoPilot) _state.toggleAutoPilot();
       try {
         int i = 0;
-        for (; i < 5400 && _controller.sim.s < seekm && _state.phase == AppPhase.playing; i++) {
+        for (; i < 60000 && _controller.sim.s < seekm && _state.phase == AppPhase.playing; i++) {
           _controller.tick(1 / 60);
         }
         final c = _controller;

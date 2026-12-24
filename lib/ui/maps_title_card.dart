@@ -64,7 +64,7 @@ class MapsTitleCard extends StatelessWidget {
                               Padding(
                                 padding: const EdgeInsets.only(left: 18),
                                 child: Text(
-                                  'Shibuya Crossing → Google Tokyo',
+                                  'Shibuya → Shinjuku → Google Tokyo',
                                   style: Ui.ui(
                                     14,
                                     weight: FontWeight.w500,
