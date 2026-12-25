@@ -31,6 +31,9 @@ class _CityMap {
       z1 = math.max(z1, w.z);
     }
     route = Rect.fromLTRB(x0, z0, x1, z1);
+    final wb = level.overview['bounds'] as Map<String, dynamic>;
+    double d(String k) => (wb[k] as num).toDouble();
+    extent = Rect.fromLTRB(d('minX'), d('minZ'), d('maxX'), d('maxZ'));
     accent = _hex((level.route['accent'] as String?) ?? '#FF4F00');
     line = _path([
       [for (final w in level.waypoints) XZ(w.x, w.z)],
@@ -53,7 +56,7 @@ class _CityMap {
   }
 
   final ShibuyaLevel level;
-  late final Rect route;
+  late final Rect route, extent;
   late final Color accent;
   late final Path line, deck;
   late final ui.Picture picture;
@@ -127,9 +130,18 @@ class _CityMapPainter extends CustomPainter {
     canvas.save();
     canvas.translate(area.center.dx, area.center.dy);
     if (turn) canvas.rotate(-math.pi / 2);
-    canvas.scale(turn ? -k : k, k);
+    canvas.scale(k, k);
     canvas.translate(-c.dx, -c.dy);
     canvas.drawPicture(m.picture);
+    // fade the edges of the mapped area into the background
+    const bg = Color(0xFF0B1220), clear = Color(0x000B1220);
+    final e = m.extent;
+    void fade(Rect r, Alignment from, Alignment to) => canvas.drawRect(
+        r.inflate(2), Paint()..shader = LinearGradient(begin: from, end: to, colors: const [bg, clear]).createShader(r));
+    fade(Rect.fromLTWH(e.left, e.top, 260, e.height), Alignment.centerLeft, Alignment.centerRight);
+    fade(Rect.fromLTWH(e.right - 260, e.top, 260, e.height), Alignment.centerRight, Alignment.centerLeft);
+    fade(Rect.fromLTWH(e.left, e.top, e.width, 260), Alignment.topCenter, Alignment.bottomCenter);
+    fade(Rect.fromLTWH(e.left, e.bottom - 260, e.width, 260), Alignment.bottomCenter, Alignment.topCenter);
     final px = 1 / k;
     canvas.drawPath(m.line, _CityMap._stroke(m.accent.withValues(alpha: .25), 20 * px));
     canvas.drawPath(m.line, _CityMap._stroke(m.accent, 6.5 * px));

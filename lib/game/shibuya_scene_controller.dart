@@ -130,7 +130,10 @@ class ShibuyaSceneController {
     await world.glbWorld.media?.update(0, 1.8, force: true);
     scene.add(world.root);
     state.setLoading(0.8, 'Preparing Pegman...');
-    _skyDome = NeonEnvironment.buildSkyDome();
+    // Cities have long sight lines and tall landmarks: push the dome (and the
+    // fog cut-off that keeps it unhazed) out so nothing is swallowed by it.
+    _skyDome = NeonEnvironment.buildSkyDome(radius: level.isTokyo ? 1100 : 2200);
+    if (!level.isTokyo) scene.fog.cutoffDistance = 2150;
     world.refRoot.add(_skyDome!);
     pegman = GlbPegman(glb)..attach(world.refRoot);
     // googleBeaconLight: 6 m in front of the GLB sign's middle letter,

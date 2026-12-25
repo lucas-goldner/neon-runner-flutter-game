@@ -960,19 +960,22 @@ class ShibuyaWorld {
     final walls = MeshBuf();
     // Cities centre the ring on their own route and push it past the mapped
     // blocks; Tokyo keeps the demo's ring around the Scramble.
-    var ox = 0.0, oz = 0.0, r0 = 420.0;
+    var ox = 0.0, oz = 0.0, r0 = 420.0, tall = 1.0;
     if (!level.isTokyo) {
       final bb = level.meta['worldBounds'] as Map<String, dynamic>;
       double d(String k) => (bb[k] as num).toDouble();
       ox = (d('minX') + d('maxX')) / 2;
       oz = (d('minZ') + d('maxZ')) / 2;
+      // as tall as the real city is: Rome's horizon stays low
+      final hs = [for (final b in level.buildings) (b['height'] as num).toDouble()]..sort();
+      if (hs.isNotEmpty) tall = ((hs[(hs.length * 0.985).floor()] - 12) / 75).clamp(0.12, 1.0);
       r0 = math.sqrt(math.pow(d('maxX') - ox, 2) + math.pow(d('maxZ') - oz, 2)) + 40;
     }
     for (int e = 0; e < 96; e++) {
       final t = e / 96 * math.pi * 2 + (rnd() - 0.5) * 0.035;
       final r = r0 + rnd() * 145;
       final a = 18 + rnd() * 28, o = 16 + rnd() * 24;
-      final h = 42 + math.pow(rnd(), 1.25) * 185;
+      final h = (42 + math.pow(rnd(), 1.25) * 185) * tall;
       final cx = ox + math.cos(t) * r, cz = oz + math.sin(t) * r;
       // Inside the Shinjuku extension the real OSM city stands here: keep
       // the ring out of the route corridor (the RNG sequence is unchanged).

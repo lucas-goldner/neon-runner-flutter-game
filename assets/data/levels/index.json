@@ -7,5 +7,32 @@
   "blurb": "Scramble Crossing to Shinjuku and back on the Yamanote.",
   "accent": "#FF4F00",
   "lengthM": 8913
+ },
+ {
+  "id": "sao_paulo",
+  "name": "São Paulo",
+  "country": "Brasil",
+  "subtitle": "Minhocão → Copan → Anhangabaú → Estação da Luz",
+  "blurb": "Mural canyons, a runaway metrô and one last sprint for the station clock.",
+  "accent": "#19E68C",
+  "lengthM": 3597
+ },
+ {
+  "id": "berlin",
+  "name": "Berlin",
+  "country": "Germany",
+  "subtitle": "Brandenburger Tor → Museumsinsel → Alexanderplatz",
+  "blurb": "Sprint through the Gate, ride the pink pipes over Unter den Linden and light up the TV tower.",
+  "accent": "#FFD400",
+  "lengthM": 3361
+ },
+ {
+  "id": "rome",
+  "name": "Rome",
+  "country": "Italy",
+  "subtitle": "Porta del Popolo → Via Sacra → Colosseo",
+  "blurb": "Race the Corso, leap onto a neon aqueduct and ride the triumph over the Forum to the Colosseum.",
+  "accent": "#FFB02E",
+  "lengthM": 2990
  }
 ]

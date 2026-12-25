@@ -330,7 +330,8 @@ class OsmCity {
     fs.PhysicallyBasedMaterial mat(FacadeTex t, String base, String em, double ei, double metal) =>
         fs.PhysicallyBasedMaterial(
             baseColorTexture: t.map, emissiveTexture: t.emissive, metallicRoughnessTexture: t.roughness)
-          ..baseColorFactor = hexColor(base)
+          // city wall tints are lifted: the facade maps are Tokyo navy
+          ..baseColorFactor = hexColor(base, level.isTokyo ? 1 : 2.1)
           ..emissiveFactor = hexColor(em, ei)
           ..roughnessFactor = 1
           ..metallicFactor = metal

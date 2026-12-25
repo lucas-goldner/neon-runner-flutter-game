@@ -58,6 +58,9 @@ if __name__ == '__main__':
   Elevated track gets a visible structure, `deck`: `concrete`, `steel`
   (riveted girders and steel columns), `brick_arch`, `stone_arch`, `bridge`
   (slim deck without piers, for spans over water or inside a landmark bridge).
+* `mix` (optional) = the obstacle blocks this leg cycles through, any of
+  `gauntlet`, `yard` (parked carriages), `traffic`, `trains`, `slide`, `rail`,
+  `combo` (wall run + transfer). Defaults suit most legs.
 * Mix street and elevated legs, use 4-8 legs, and give them real names.
 * Buildings within 9.5 m of the track are dropped automatically.
 * Limits: turn radius >= 18 m, slope <= 17 %, no self-overlap (crossing over

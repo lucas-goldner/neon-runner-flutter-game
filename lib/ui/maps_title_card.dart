@@ -29,6 +29,9 @@ class MapsTitleCard extends StatelessWidget {
     for (final c in cities) {
       if (c.id == cityId) city = c;
     }
+    final chips = [
+      for (final c in cities) _CityChip(card: c, selected: c.id == cityId, onTap: () => onCity(c.id)),
+    ];
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -94,14 +97,14 @@ class MapsTitleCard extends StatelessWidget {
                         ],
                       ),
                       const SizedBox(height: 14),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          for (final c in cities)
-                            _CityChip(card: c, selected: c.id == cityId, onTap: () => onCity(c.id)),
-                        ],
-                      ),
+                      if (size.width >= 760)
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          spacing: 8,
+                          children: chips,
+                        )
+                      else
+                        Wrap(spacing: 8, runSpacing: 8, children: chips),
                       const SizedBox(height: 14),
                       Container(
                         padding: const EdgeInsets.only(top: 12),

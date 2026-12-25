@@ -278,14 +278,14 @@ class Populator:
             s += L + float(rng.uniform(17, 23))
 
     def block(self, kind, a, b, name, hard):
-        self.gate(a + 5, name)
-        if self.clear(a + 18, a + 26):
-            self.ring(a + 22, f'{name} OVERDRIVE', lane=self.lane)
-        body, end = a + 44, b - 10
+        self.gate(a + 4, name)
+        if self.clear(a + 12, a + 20):
+            self.ring(a + 16, f'{name} OVERDRIVE', lane=self.lane)
+        body, end = a + 32, b - 5
         if kind == 'traffic':
-            self.out['trafficBlocks'].append([r2(a + 30), r2(b)])
+            self.out['trafficBlocks'].append([r2(a + 20), r2(b)])
         elif kind == 'trains':
-            self.out['trainBlocks'].append([r2(a + 30), r2(b)])
+            self.out['trainBlocks'].append([r2(a + 20), r2(b)])
             s = body
             while s < end:  # centre lane keeps the runner jumping and sliding
                 if self.clear(s - 4, s + 4) and self.rng.random() < 0.7:

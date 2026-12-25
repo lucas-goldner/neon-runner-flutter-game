@@ -603,25 +603,45 @@ def build(city, city_dir):
     prev = os.path.join(city_dir, 'preview')
     os.makedirs(prev, exist_ok=True)
     samples = [(s,) + tuple(rt.at(s)) for s in np.arange(0, length + 0.1, 2.0)]
+    SP = np.array([[q[1][0], q[1][1], q[1][2], q[2][0], q[2][1]] for q in samples])
+
+    def nearest_sample(Q):
+        """Distance to, and index of, the closest 2 m track sample."""
+        D, I = [], []
+        for i in range(0, len(Q), 4000):
+            d = ((Q[i:i + 4000, None, :] - SP[None, :, [0, 2]]) ** 2).sum(2)
+            I.append(d.argmin(1))
+            D.append(np.sqrt(d.min(1)))
+        return np.concatenate(D), np.concatenate(I)
+
     for l in lms:
         hit = None
+        # sample every face edge densely enough to notice posts in the lanes
+        own, pts = [], []
+        lo, hi = SP[:, [0, 2]].min(0) - 14, SP[:, [0, 2]].max(0) + 14
+        for k, (p, f) in enumerate(lm_faces[l['id']]):
+            V = np.array(f)
+            if (V[:, 0].max() < lo[0] or V[:, 0].min() > hi[0] or V[:, 2].max() < lo[1] or V[:, 2].min() > hi[1]):
+                continue
+            E = np.roll(V, 1, axis=0) - V
+            m = np.maximum(1, (np.sqrt((E ** 2).sum(1)) / 1.5).astype(int))
+            for i in range(len(V)):
+                pts.append(V[i] + E[i] * (np.arange(m[i]) / m[i])[:, None])
+                own.append(np.full(m[i], k))
         near = []
-        for p, f in lm_faces[l['id']]:
-            # sample the face densely enough to notice posts inside the lanes
-            pts = list(f)
-            for i in range(len(f)):
-                a, b = f[i - 1], f[i]
-                m = max(1, int(math.dist(a, b) / 1.5))
-                pts += [tuple(a[k] + (b[k] - a[k]) * j / m for k in range(3)) for j in range(1, m)]
-            for x, y, z in pts:
-                if grid.dist(x, z, 12) >= 12:
-                    continue
-                s = min(samples, key=lambda q: (q[1][0] - x) ** 2 + (q[1][2] - z) ** 2)
-                ry = s[1][1]
-                lat = abs((x - s[1][0]) * -s[2][1] + (z - s[1][2]) * s[2][0])
-                near.append(s[0])
-                if lat < 6.2 and ry + 0.35 < y < ry + 6.7:
-                    hit = (p, s[0], lat, y - ry)
+        if pts:
+            Q, own = np.concatenate(pts), np.concatenate(own)
+            d, idx = nearest_sample(Q[:, [0, 2]])
+            m = d < 12
+            Q, own, S = Q[m], own[m], SP[idx[m]]
+            sv = idx[m] * 2.0
+            dy = Q[:, 1] - S[:, 1]
+            lat = np.abs((Q[:, 0] - S[:, 0]) * -S[:, 4] + (Q[:, 2] - S[:, 2]) * S[:, 3])
+            near = list(sv[(dy > -1) & (dy < 8.5)])  # geometry far overhead leaves the lanes playable
+            bad = np.where((lat < 6.2) & (dy > 0.35) & (dy < 6.7))[0]
+            if len(bad):
+                q = bad[0]
+                hit = (lm_faces[l['id']][own[q]][0], sv[q], lat[q], dy[q])
         if hit:
             errors.append(f'landmark {l["id"]}: part {hit[0].get("name", hit[0]["shape"])} blocks the lanes at '
                           f's={hit[1]:.0f} (lateral {hit[2]:.1f} m, {hit[3]:.1f} m above the track); keep '
@@ -659,6 +679,7 @@ def build(city, city_dir):
         if v and not l.get('keep_buildings'):
             lm_box.append((min(q[0] for q in v), max(q[0] for q in v), min(q[2] for q in v), max(q[2] for q in v)))
     cands, tall = [], []
+    track = np.array([[q[1][0], q[1][2]] for q in samples[::2]])  # every 4 m
     skyline_min = city.get('skyline_min', 75)
     for e in osm:
         t = e.get('tags', {})
@@ -667,14 +688,18 @@ def build(city, city_dir):
         for ring in rings_of(e):
             pts = [proj.g(p) for p in ring]
             cx, cz = sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts)
-            d0 = grid.dist(cx, cz, 900)
-            if d0 > 900:
+            if ((track - (cx, cz)) ** 2).sum(1).min() > 810000:
                 continue
             area = abs(area2(pts)) / 2
             if area < 45:
                 continue
             h = max(5.0, min(245.0, height_of(t, area, e['id'], cx, cz)))
-            dmin = min(grid.dist(*p, 160) for p in pts)
+            # walls sampled every 4 m: long ones can cross the track between corners
+            P = np.array(pts + pts[:1])
+            seg = np.diff(P, axis=0)
+            nseg = np.maximum(1, (np.hypot(seg[:, 0], seg[:, 1]) / 4).astype(int))
+            Q = np.concatenate([P[i] + seg[i] * (np.arange(k) / k)[:, None] for i, k in enumerate(nseg)])
+            dmin = float(np.sqrt(((Q[:, None, :] - track[None, :, :]) ** 2).sum(2).min()))
             is_tall = h >= skyline_min
             if dmin < CLEAR or (dmin > 125 and not is_tall):
                 continue
@@ -703,10 +728,14 @@ def build(city, city_dir):
     pop = ob.Populator(rt, rng, pal, city['id'], avoid, city.get('carriage'),
                        tuple(city.get('arch_text', ('NEON', 'NeonArch_CrestEN'))))
     end = length - 95  # clear run-in to the finale
-    marks = [70.0] + [a for (a, b), _ in names[1:] if 150 < a < end - 60] + [end]
-    marks = sorted(set(marks))
+    # one layout per leg; legs too short for a block join their neighbour
+    marks = [70.0]
+    for (a, _), _ in names[1:]:
+        if a - marks[-1] >= 115 and end - a >= 115:
+            marks.append(a)
+    marks.append(end)
     for a, b in zip(marks, marks[1:]):
-        leg = leg_at(a + 1)
+        leg = leg_at((a + b) / 2)
         # skip the climb itself: rows only once the deck is level
         mixes = leg.get('mix') or (ob.DECK_MIX if leg.get('height', 0) > 0.3 else ob.STREET_MIX)
         label = leg['name'].upper()
@@ -861,7 +890,7 @@ def build(city, city_dir):
         g = [[r1(x), r1(z)] for x, z in simplify(g, 0.8)]
         if hw in cls:
             over[cls[hw]].append(g)
-            if hw not in ('pedestrian', 'living_street') and min(grid.dist(x, z, 150) for x, z in g) < 120:
+            if hw not in ('pedestrian', 'living_street') and np.sqrt(((np.array(g)[:, None, :] - track[None, ::2, :]) ** 2).sum(2).min()) < 120:
                 ways.append({'way_id': float(e['id']), 'name': t.get('name') or '', 'highway': hw,
                              'width': float(width.get(hw, 6.5)), 'points': g,
                              'lanes': 2 if hw in width else 1, 'radiatesFromScramble': False})
@@ -883,7 +912,7 @@ def build(city, city_dir):
         lab('street', g['en'], p[0], p[2], '#8AB4F8', 3)
     done = set()
     for nme, (x, z) in stations:
-        if nme and nme not in done and grid.dist(x, z, 300) < 260:
+        if nme and nme not in done and ((track - (x, z)) ** 2).sum(1).min() < 67600:
             done.add(nme)
             lab('station', nme, x, z, '#E2E8F0', 4)
 
