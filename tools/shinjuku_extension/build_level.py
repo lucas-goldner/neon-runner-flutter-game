@@ -286,7 +286,7 @@ S_KEYS = ('s', 'endS', 'startS', 'launchS', 'landS', 'routeS', 'sStart', 'sEnd',
           'igniteStartS', 'igniteEndS')
 
 
-def transplant(obj, old, new, s_old, s_new):
+def transplant(obj, old, new, s_old, s_new, dlat=0.0):
     """Re-places a template element authored at s_old on the original route at
     s_new on the extended route, keeping every point's route-local frame
     (along / lateral / height above the deck)."""
@@ -298,7 +298,7 @@ def transplant(obj, old, new, s_old, s_new):
 
     def pt3(p):
         s, lat, dy = old.frame(p[0], p[1], p[2], s_old)
-        return new.place(s + ds, lat, dy)
+        return new.place(s + ds, lat + dlat, dy)
 
     def pt2(x, z, y):
         q = pt3([x, y, z])
@@ -330,6 +330,12 @@ def transplant(obj, old, new, s_old, s_new):
     for k in S_KEYS:
         if k in o and isinstance(o[k], (int, float)):
             o[k] = r1(o[k] + ds)
+    if dlat:
+        for k in ('lateral', 'lateralFrom', 'lateralTo', 'pierLateral'):
+            if k in o and isinstance(o[k], (int, float)):
+                o[k] = r1(o[k] + dlat)
+        if 'laneIndex' in o and 'lateral' in o:
+            o['laneIndex'] = float(round(o['lateral'] / 3.6))
     return o
 
 
@@ -559,14 +565,14 @@ def main():
     add = defaultdict(list)
     counter = defaultdict(int)
 
-    def put(kind, tmpl_id, s_new, **over):
+    def put(kind, tmpl_id, s_new, dlat=0.0, **over):
         t = T[tid(tmpl_id)]
         s_old = t.get('s', t.get('startS', t.get('launchS')))
         span = (t.get('endS', s_old) - s_old)
         elevated = kind in ('grindRails', 'wallRuns') or t.get('elevatedOverTraffic') or kind == 'slidePortals'
         if elevated and not clear_of_underpass(s_new - 5, s_new + span + 5):
             return None
-        o = transplant(t, old, new, s_old, s_new)
+        o = transplant(t, old, new, s_old, s_new, dlat)
         counter[kind] += 1
         o['id'] = f'shinjuku_{kind}_{counter[kind]}'
         o.update(over)
@@ -614,65 +620,155 @@ def main():
         if z < -900: return 'HARAJUKU JINGUMAE'
         return 'MEIJI-DORI NORTH'
 
-    # street stretch pattern (period ~190 m)
-    s = sec_a + 30
-    k = 0
-    street_end = s_ramp0 - 40
-    while s < street_end - 60:
-        name = place_name(s)
-        col = palette[k % len(palette)]
-        put('pinGates', 'pin_2', s, color=col, label=name)
-        if k % 3 == 1 and s + 150 < street_end and clear_of_underpass(s, s + 150):
-            e = combo_wall(s + 30, label=f'{name} AERIAL TRANSFER')
-            put('boostRings', 'boost_2', s + 20, color=palette[(k + 2) % 6], label=f'{name} OVERDRIVE')
-            s = max(s + 190, e + 30)
-            k += 1
-            continue
-        put('boostRings', 'boost_2' if k % 2 else 'boost_1', s + 36, color=palette[(k + 2) % 6],
-            label=f'{name} OVERDRIVE')
-        if k % 2 == 0:
-            put('grindRails', 'rail_1', s + 60)
+    # ---- dense Subway-Surfers-style block layout -------------------------
+    # The section is cut into ~230 m blocks. Every block opens with a pin
+    # gate + boost ring; its body is one of:
+    #   gauntlet  barrier rows every 24-34 m (one / two lanes, or a full-width
+    #             jump wall), a ground boost ring in a gap
+    #   traffic   live cars respawned ahead of Pegman (route.trafficBlocks)
+    #   trains    oncoming Yamanote trains on the viaduct (route.trainBlocks)
+    #   slide     slide arches with barrier rows between them
+    #   rail      a grind rail with the other two lanes walled off below it
+    #   combo     wall run -> aerial transfer -> rail (+ rows after it)
+    rng = np.random.default_rng(20261225)
+    traffic_blocks, train_blocks = [], []
+    rows_n = defaultdict(int)
+
+    def lane_lat(l):
+        return 3.6 * l
+
+    def barrier(s, lane, viaduct):
+        tmpl = 'barrier_5' if viaduct else 'barrier_2'
+        t = T[tid(tmpl)]
+        return put('streetBarriers', tmpl, s, dlat=lane_lat(lane) - t['lateral'])
+
+    def row(s, viaduct, kind=None):
+        """One barrier row; always leaves a free lane except full jump walls."""
+        r = rng.random() if kind is None else kind
+        if r < 0.42:
+            lanes = [int(rng.integers(-1, 2))]
+        elif r < 0.84:
+            free = int(rng.integers(-1, 2))
+            lanes = [l for l in (-1, 0, 1) if l != free]
         else:
-            put('taxiLanes', 'taxi_2', s + 56)
-            put('taxiLanes', 'taxi_1', s + 74)
-        put('streetBarriers', 'barrier_2', s + 120)
-        put('streetBarriers', 'barrier_1' if k % 2 else 'barrier_3', s + 150)
-        if k % 4 == 2:
-            put('slidePortals', 'slide_2', s + 172, label='ネオン', crestLabel='ネオン',
-                streetLabel=name.title())
-        s += 190
-        k += 1
+            lanes = [-1, 0, 1]  # jump wall
+        for l in lanes:
+            barrier(s, l, viaduct)
+        rows_n['rows'] += 1
+
+    def gauntlet(a, b, viaduct, ring=True):
+        s = a
+        placed_ring = not ring
+        while s < b:
+            if not placed_ring and rng.random() < 0.3 and s + 30 < b:
+                put('boostRings', 'boost_5' if viaduct else 'boost_1', s, color=palette[int(s) % 6],
+                    label='GAP RING')
+                placed_ring = True
+                s += 22
+                continue
+            row(s, viaduct)
+            s += float(rng.uniform(22, 30))
+
+    def block(kind, a, b, viaduct):
+        print(f"  block {kind:9s} {a:7.0f}..{b:7.0f}", file=sys.stderr)
+        name = place_name(a)
+        put('pinGates', 'pin_5' if viaduct else 'pin_2', a + 6, color=palette[int(a) % 6], label=name)
+        put('boostRings', 'boost_5' if viaduct else 'boost_2', a + 34, color=palette[(int(a) + 2) % 6],
+            label=f'{name} OVERDRIVE')
+        body = a + 60
+        if kind == 'gauntlet':
+            gauntlet(body, b - 12, viaduct)
+        elif kind == 'traffic':
+            traffic_blocks.append([r1(a + 20), r1(b)])
+            row(b - 18, viaduct, 0.5)
+        elif kind == 'trains':
+            # trains run in the outer lanes; the centre lane gets jump walls
+            train_blocks.append([r1(a + 20), r1(b)])
+            s = body + 10
+            while s < b - 20:
+                if rng.random() < 0.6:
+                    barrier(s, 0, viaduct)
+                s += float(rng.uniform(30, 44))
+        elif kind == 'slide':
+            s = body
+            n = 0
+            while s < b - 20:
+                if n % 2 == 0:
+                    put('slidePortals', 'slide_2', s, label='ネオン', crestLabel='ネオン',
+                        streetLabel=name.title())
+                    s += 30
+                else:
+                    row(s, viaduct, 0.1)
+                    s += 26
+                n += 1
+        elif kind == 'rail':
+            r = put('grindRails', 'rail_4' if viaduct else 'rail_1', body + 6)
+            if r:
+                rl_lane = int(round(r['lateral'] / 3.6))
+                s = r['startS'] + 10
+                while s < r['endS'] - 4:
+                    for l in (-1, 0, 1):
+                        if l != rl_lane:
+                            barrier(s, l, viaduct)
+                    s += 20
+                gauntlet(r['endS'] + 26, b - 12, viaduct, ring=False)
+            else:
+                gauntlet(body, b - 12, viaduct)
+        elif kind == 'combo':
+            if viaduct:
+                w, t, r = T[tid('wall_2')], T[tid('transfer_2')], T[tid('rail_4')]
+                ds = body - w['startS']
+                wo = transplant(w, old, new, w['startS'], body)
+                to = transplant(t, old, new, t['launchS'], t['launchS'] + ds)
+                ro = transplant(r, old, new, r['startS'], r['startS'] + ds)
+                counter['vcombo'] += 1
+                c = counter['vcombo']
+                wo['id'], to['id'], ro['id'] = f'yamanote_wall_{c}', f'yamanote_transfer_{c}', f'yamanote_rail_{c}'
+                wo['transfersToRailId'] = ro['id']
+                to['wallRunId'], to['railId'] = wo['id'], ro['id']
+                to['label'] = f'{name} AERIAL TRANSFER'
+                add['wallRuns'].append(wo)
+                add['wallToRailTransfers'].append(to)
+                add['grindRails'].append(ro)
+                e = ro['endS']
+            else:
+                e = combo_wall(body, label=f'{name} AERIAL TRANSFER')
+            gauntlet(e + 26, b - 12, viaduct, ring=False)
+
+    def layout(a, b, kinds, viaduct):
+        s = a
+        k = 0
+        while s + 160 < b:
+            kind = kinds[k % len(kinds)]
+            L = float(rng.uniform(235, 270) if kind in ('rail', 'combo') else rng.uniform(195, 240))
+            e = min(b, s + L)
+            if b - e < 160:
+                e = b
+            if not clear_of_underpass(s, e):
+                kind = 'traffic' if not viaduct else 'gauntlet'
+                if not clear_of_underpass(s, s + 1):  # block starts in the underpass
+                    s = under_rng[1] + 5
+                    continue
+                e = min(e, under_rng[0] - 5) if s < under_rng[0] else e
+                if e - s < 120:
+                    s = under_rng[1] + 5
+                    continue
+            if (kind == 'combo' and e - s < 230) or (kind == 'rail' and e - s < 180):
+                kind = 'gauntlet'
+            block(kind, s, e, viaduct)
+            s = e
+            k += 1
+
+    layout(sec_a + 25, s_ramp0 - 25,
+           ['gauntlet', 'traffic', 'slide', 'rail', 'gauntlet', 'traffic', 'combo'], False)
     # the sky ramp gets a big ring at its crest
     put('boostRings', 'boost_1', (s_ramp0 + s_ramp1) * 0.5, color='#38BDF8', label='OGADO LAUNCH')
-    # Yamanote viaduct pattern (period ~230 m)
-    s = s_ramp1 + 40
-    k = 0
-    while s < sec_b - 150:
-        name = place_name(s)
-        put('pinGates', 'pin_5', s, color=palette[(k + 1) % 6], label=name)
-        put('boostRings', 'boost_5', s + 40, color=palette[(k + 3) % 6], label=f'{name} RING')
-        if k % 2 == 0 and s + 220 < sec_b - 150:
-            # viaduct wall run -> aerial transfer -> sky rail
-            w, t, r = T[tid('wall_2')], T[tid('transfer_2')], T[tid('rail_4')]
-            ds = (s + 70) - w['startS']
-            wo = transplant(w, old, new, w['startS'], w['startS'] + ds)
-            to = transplant(t, old, new, t['launchS'], t['launchS'] + ds)
-            ro = transplant(r, old, new, r['startS'], r['startS'] + ds)
-            counter['vcombo'] += 1
-            c = counter['vcombo']
-            wo['id'], to['id'], ro['id'] = f'yamanote_wall_{c}', f'yamanote_transfer_{c}', f'yamanote_rail_{c}'
-            wo['transfersToRailId'] = ro['id']
-            to['wallRunId'], to['railId'] = wo['id'], ro['id']
-            to['label'] = f'{name} AERIAL TRANSFER'
-            add['wallRuns'].append(wo)
-            add['wallToRailTransfers'].append(to)
-            add['grindRails'].append(ro)
-            s = ro['endS'] + 30
-        else:
-            put('streetBarriers', 'barrier_5', s + 90)
-            put('streetBarriers', 'barrier_6', s + 125)
-            s += 180
-        k += 1
+    layout(s_ramp1 + 40, sec_b - 40,
+           ['gauntlet', 'trains', 'rail', 'slide', 'trains', 'combo', 'gauntlet', 'trains'], True)
+    R['trafficBlocks'] = traffic_blocks
+    R['trainBlocks'] = train_blocks
+    print(f'blocks: {rows_n["rows"]} barrier rows, {len(traffic_blocks)} traffic, '
+          f'{len(train_blocks)} train blocks', file=sys.stderr)
 
     # merge + sort + reindex
     for key in ('pinGates', 'boostRings', 'streetBarriers', 'taxiLanes', 'slidePortals',

@@ -202,9 +202,48 @@ class ShibuyaSceneController {
     return t;
   }
 
+  /// One Yamanote E235 car with the demo's emissive window/light tweaks.
+  fs.Node? _yamanoteCar() {
+    final t = GlbLibrary.template(glb.props, 'YamanoteTrain');
+    if (t == null) return null;
+    GlbLibrary.forEachMaterial(t, (name, p) {
+      String? hex;
+      double k = 0;
+      if (name == 'Yamanote_Lights') {
+        hex = '#FFFBEB';
+        k = 3.6;
+      } else if (name == 'Yamanote_Windows') {
+        hex = '#D4E9FF';
+        k = 1.45;
+      } else if (name == 'Yamanote_Stripe') {
+        hex = '#34A853';
+        k = 0.45;
+      }
+      if (hex != null) {
+        p.material = GlbLibrary.clonePbr(p.material)
+          ..emissiveFactor = hexColor(hex, k)
+          ..emissiveStrength = 1;
+      }
+    });
+    return t;
+  }
+
+  /// Oncoming viaduct obstacle: three cars 15.4 m apart around the centre.
+  fs.Node _obstacleTrain() {
+    final g = fs.Node(name: 'ObstacleYamanoteTrain');
+    for (final off in [-15.4, 0.0, 15.4]) {
+      final c = _yamanoteCar();
+      if (c == null) break;
+      c.localTransform = vm.Matrix4.translation(vm.Vector3(0, 0, off));
+      g.add(c);
+    }
+    world.refRoot.add(g);
+    return g;
+  }
+
   void _buildTraffic() {
     for (final t in sim.taxis) {
-      _taxiNodes.add(_car(t.type));
+      _taxiNodes.add(t.isTrain ? _obstacleTrain() : _car(t.type));
     }
     for (final c in sim.drift) {
       _driftNodes.add(_car(c.type));
@@ -285,7 +324,7 @@ class ShibuyaSceneController {
     }
 
     for (final t in sim.taxis) {
-      place(t.x, t.y, t.z, t.yaw, t.active, null);
+      place(t.x, t.y, t.z, t.yaw, t.active && !t.isTrain, null);
     }
     for (final c in sim.drift) {
       place(c.x, 0, c.z, c.yaw, true, c.underglow);

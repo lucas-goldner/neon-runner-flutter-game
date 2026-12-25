@@ -94,6 +94,8 @@ const Map<String, List<double>> kVehicleDims = {
   'GtrMidnightBlue': [2.075, 1.358, 4.739],
   'PandaHatch86': [1.96, 1.314, 4.471],
   'TunerPearlSilver': [2.055, 1.27, 4.676],
+  // three-car Yamanote set used as an oncoming viaduct obstacle
+  'YamanoteTrain': [2.95, 3.85, 46.2],
 };
 const List<String> kFleetTypes = [
   'CrownComfortTaxi', 'DriftWidebodyOrange', 'GtrMidnightBlue', 'PandaHatch86', 'TunerPearlSilver',
@@ -108,8 +110,12 @@ class Vehicle {
     length = d[2];
   }
   final String type;
-  final int laneIndex;
+  int laneIndex;
   late final double width, height, length;
+  /// Shinjuku extension: respawned ahead of Pegman inside a traffic / train
+  /// block instead of looping a fixed span.
+  bool pooled = false;
+  bool get isTrain => type == 'YamanoteTrain';
   double startS = 0, endS = 100, laneLateral = 0, speed = 13.4, dir = 1;
   /// Current (barrier-weaving) lateral offset.
   double lateral = 0;
@@ -286,6 +292,7 @@ class HeroSim {
     _bldgSignLit.clear();
     _corridorSigns = 0;
     _setupTraffic();
+    _setupPools();
     spline.sample(0, _now);
     x = _now.x;
     z = _now.z;
@@ -298,6 +305,10 @@ class HeroSim {
   List<List<double>> _groundSpans() {
     final out = <List<double>>[];
     final t = spline.length;
+    // The demo caps its last span at s = 914; the Shinjuku extension shifts
+    // that stretch (Meiji-dori to the Stream) by the added length.
+    final ext = level.meta['shinjukuExtension'] as Map<String, dynamic>?;
+    final cap = 914.0 + ((ext?['addedLengthM'] as num?)?.toDouble() ?? 0);
     double n = -1;
     final smp = RouteSample();
     for (double r = 0; r <= t; r += 1) {
@@ -307,13 +318,13 @@ class HeroSim {
         n = r;
       } else if (!ok && n >= 0) {
         final a = n < 20 ? 78.0 : n;
-        final b = math.min(r - 1, n < 20 ? 278.0 : 914.0);
+        final b = math.min(r - 1, n < 20 ? 278.0 : cap);
         if (b - a >= 45) out.add([a, b]);
         n = -1;
       }
     }
     if (n >= 0) {
-      final b = math.min(t - 20, 914.0);
+      final b = math.min(t - 20, cap);
       if (b - n >= 45) out.add([n, b]);
     }
     return out;
@@ -408,6 +419,138 @@ class HeroSim {
         v.lateral = _weave(lane, v.s).$1;
       }
     });
+  }
+
+  // ------------------------------------- Shinjuku extension live traffic
+  late final List<List<double>> trafficBlocks = _blocks('trafficBlocks');
+  late final List<List<double>> trainBlocks = _blocks('trainBlocks');
+  List<List<double>> _blocks(String key) => [
+        for (final b in (level.route[key] as List<dynamic>? ?? const []))
+          [((b as List)[0] as num).toDouble(), (b[1] as num).toDouble()],
+      ];
+  final List<Vehicle> _carPool = [], _trainPool = [];
+  math.Random _poolRng = math.Random(7);
+  Vehicle? _lastCar, _lastTrain;
+  double _carGap = 30, _trainGap = 110;
+
+  void _setupPools() {
+    _carPool.clear();
+    _trainPool.clear();
+    _poolRng = math.Random(7);
+    _lastCar = _lastTrain = null;
+    if (trafficBlocks.isNotEmpty) {
+      for (int i = 0; i < 18; i++) {
+        final v = Vehicle(kFleetTypes[(i * 3 + 1) % 5], 0)
+          ..pooled = true
+          ..active = false;
+        _carPool.add(v);
+        taxis.add(v);
+      }
+    }
+    if (trainBlocks.isNotEmpty) {
+      for (int i = 0; i < 4; i++) {
+        final v = Vehicle('YamanoteTrain', i.isEven ? -1 : 1)
+          ..pooled = true
+          ..active = false
+          ..dir = -1;
+        _trainPool.add(v);
+        taxis.add(v);
+      }
+    }
+  }
+
+  List<double>? _blockAt(List<List<double>> blocks, double at) {
+    for (final b in blocks) {
+      if (at >= b[0] && at <= b[1]) return b;
+    }
+    return null;
+  }
+
+  Vehicle? _free(List<Vehicle> pool) {
+    for (final v in pool) {
+      if (!v.active) return v;
+    }
+    return null;
+  }
+
+  void _place(Vehicle v) {
+    spline.sample(v.s, _tmp);
+    v.lateral = kLaneW * v.laneIndex;
+    v.laneLateral = v.lateral;
+    v.x = _tmp.x + _tmp.rx * v.lateral;
+    v.y = math.max(0, _tmp.y);
+    v.z = _tmp.z + _tmp.rz * v.lateral;
+    v.yaw = v.dir >= 0 ? _tmp.yaw : _tmp.yaw + math.pi;
+  }
+
+  /// Subway-Surfers-style pools: street cars (same direction, 12.5 m/s) are
+  /// spawned 175 m ahead in groups that always leave a lane open; oncoming
+  /// Yamanote trains (9 m/s) run in the outer viaduct lanes.
+  void _updatePools(double dt) {
+    final playing = state.phase == AppPhase.playing;
+    for (final v in [..._carPool, ..._trainPool]) {
+      if (!v.active) continue;
+      if (v.nearMissCd > 0) v.nearMissCd = math.max(0, v.nearMissCd - dt);
+      if (v.roofVaultCd > 0) v.roofVaultCd = math.max(0, v.roofVaultCd - dt);
+      if (v.hoodCd > 0) v.hoodCd = math.max(0, v.hoodCd - dt);
+      v.s += v.dir * v.speed * dt;
+      if (v.s + v.length * 0.5 < s - 30 || v.s - v.length * 0.5 > v.endS || !playing) {
+        v.active = false;
+        continue;
+      }
+      _place(v);
+    }
+    if (!playing) return;
+    // street cars
+    final ca = s + 175;
+    final cb = _blockAt(trafficBlocks, ca);
+    if (cb != null && ca <= cb[1] - 110 &&
+        (_lastCar == null || !_lastCar!.active || ca - _lastCar!.s >= _carGap)) {
+      final lanes = [-1, 0, 1]..shuffle(_poolRng);
+      final n = _poolRng.nextDouble() < 0.5 ? 1 : 2;
+      for (int i = 0; i < n; i++) {
+        final v = _free(_carPool);
+        if (v == null) break;
+        v
+          ..laneIndex = lanes[i]
+          ..s = ca + i * _poolRng.nextDouble() * 6
+          ..speed = 12.5
+          ..dir = 1
+          ..startS = cb[0]
+          ..endS = cb[1]
+          ..active = true
+          ..nearMissCd = 0
+          ..hoodCd = 0
+          ..roofVaultCd = 0;
+        _place(v);
+        _lastCar = v;
+      }
+      _carGap = 24 + _poolRng.nextDouble() * 16;
+    }
+    // oncoming trains
+    final ta = s + 260;
+    final tb = _blockAt(trainBlocks, ta);
+    if (tb != null && ta >= tb[0] + 60 &&
+        (_lastTrain == null || !_lastTrain!.active || ta - _lastTrain!.s >= _trainGap)) {
+      final v = _free(_trainPool);
+      if (v != null) {
+        final lane = _lastTrain == null ? (_poolRng.nextBool() ? -1 : 1) : -_lastTrain!.laneIndex;
+        v
+          ..laneIndex = lane
+          ..s = ta
+          ..speed = 9
+          ..dir = -1
+          ..startS = tb[0]
+          ..endS = tb[1] + 60
+          ..active = true
+          ..nearMissCd = 0
+          ..hoodCd = 0
+          ..roofVaultCd = 0;
+        _place(v);
+        _lastTrain = v;
+        _trainGap = 70 + _poolRng.nextDouble() * 60;
+      }
+    }
   }
 
   // ------------------------------------------------------------- input
@@ -1127,7 +1270,16 @@ class HeroSim {
         state.combo = math.max(1, state.combo - 1);
         speed = math.max(18, speed * 0.85);
         trauma = math.max(trauma, 0.3);
-        state.showCallout('HOOD BOUNCE', accent: CalloutAccent.danger);
+        if (t.isTrain) {
+          // ran into an oncoming Yamanote set: bounced up onto its roof
+          // (the roof vault then carries Pegman clear) with a full stumble
+          canRoofVault = true;
+          t.roofVaultCd = 0;
+          if (invulnTimer <= 0) _stumble(keepAirborne: true);
+          state.showCallout('YAMANOTE HIT', accent: CalloutAccent.danger);
+        } else {
+          state.showCallout('HOOD BOUNCE', accent: CalloutAccent.danger);
+        }
         _emit('carDeflect', py: y + 0.45, value: 1);
         _deflectUntil = elapsed + math.max(hitStop, 0.036);
       }
@@ -1343,8 +1495,9 @@ class HeroSim {
   }
 
   void _updateTraffic(double dt) {
+    _updatePools(dt);
     for (final t in taxis) {
-      if (!t.active) continue;
+      if (!t.active || t.pooled) continue;
       if (t.nearMissCd > 0) t.nearMissCd = math.max(0, t.nearMissCd - dt);
       if (t.roofVaultCd > 0) t.roofVaultCd = math.max(0, t.roofVaultCd - dt);
       if (t.hoodCd > 0) t.hoodCd = math.max(0, t.hoodCd - dt);
@@ -1578,8 +1731,20 @@ class HeroSim {
           if (d > 0 && d < range && ((br['lateral'] as num).toDouble() - lat).abs() < 2.2) return true;
         }
         for (final t in taxis) {
-          final d = t.s - n;
-          if (t.active && d > -2 && d < range && (t.lateral - lat).abs() < 2.2) return true;
+          if (!t.active || (t.lateral - lat).abs() >= 2.2) continue;
+          final front = t.s - t.length * 0.5 - n, back = t.s + t.length * 0.5 - n;
+          // oncoming trains close at ~40 m/s: look much further ahead
+          final reach = t.dir < 0 ? range + 34 : range;
+          if (back > -2 && front < reach) return true;
+        }
+        return false;
+      }
+
+      bool trainAhead(double lat, double range) {
+        for (final t in taxis) {
+          if (!t.active || !t.isTrain || (t.lateral - lat).abs() >= 2.2) continue;
+          final front = t.s - t.length * 0.5 - n, back = t.s + t.length * 0.5 - n;
+          if (back > -2 && front < range + 34) return true;
         }
         return false;
       }
@@ -1602,7 +1767,8 @@ class HeroSim {
         b = kLaneW * pick;
       }
       final look = _clamp(speed * 0.44, 11, 18);
-      if (blocked(lateral, look) && y < groundY + 1.3 && (portal == null || portalD > 19.5)) {
+      if (blocked(lateral, look) && !trainAhead(lateral, look) && y < groundY + 1.3 &&
+          (portal == null || portalD > 19.5)) {
         if (grounded) {
           out.jump = true;
         } else if (jumpCount == 1 && vy < 0) {
