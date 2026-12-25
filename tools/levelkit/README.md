@@ -113,6 +113,15 @@ Any part can add `repeat=dict(n=5, step=[dx,dy,dz])` or
 (copies on a circle / ellipse, local +z turned outwards, `pos` relative to the
 rim). Budget: < 60 000 faces in total, `seg` 8-20 is plenty.
 
+Good to know:
+
+* Spheres that glow less than 1 and are clearly greener than red and blue are
+  drawn as tree crowns. Give green statues and domes a bluer tone.
+* A part takes `repeat` or `around`, not both.
+* Obstacles keep 12 m clear of `along` landmarks shorter than 90 m.
+* Park trees keep off landmarks and one sight line to each. Add `tree_clear`
+  circles where the view from the finish must stay open.
+
 ### vehicles and carriage
 
 `vehicles`: 3-5 street vehicles that drive ahead of the hero:
