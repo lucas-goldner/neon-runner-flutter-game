@@ -131,11 +131,16 @@ class TrackProps {
       for (final b in list)
         GlbLibrary.slot(_d((b['pos'] as List)[0]), _d((b['pos'] as List)[1]), _d((b['pos'] as List)[2]), _d(b['yaw'])),
     ];
+    for (int i = 0; i < list.length; i++) {
+      _bars.add((s: _d(list[i]['s']), lateral: _d(list[i]['lateral']), slot: slots[i]));
+    }
+    _barDown = List.filled(list.length, false);
     void inst(MeshBuf b, fs.Material m, String name) {
       final im = fs.InstancedMesh(geometry: b.build(), material: m);
       for (final s in slots) {
         im.addInstance(s);
       }
+      _barMeshes.add(im);
       ref.add(fs.Node(name: name)..addComponent(fs.InstancedMeshComponent(im)));
     }
 
@@ -174,6 +179,24 @@ class TrackProps {
     }
     _sparkMesh = im;
     ref.add(fs.Node(name: 'Sparks')..addComponent(fs.InstancedMeshComponent(im)));
+  }
+
+  final List<({double s, double lateral, vm.Matrix4 slot})> _bars = [];
+  final List<fs.InstancedMesh> _barMeshes = [];
+  List<bool> _barDown = const [];
+
+  /// A bar the runner has just slid under would fill the chase camera's view:
+  /// it drops away until the camera (about 9 m behind) is through.
+  void syncLowBars(HeroSim sim) {
+    for (int i = 0; i < _bars.length; i++) {
+      final b = _bars[i], behind = sim.s - b.s;
+      final down = behind > 0.7 && behind < 14 && (b.lateral - sim.lateral).abs() < 2.6;
+      if (down == _barDown[i]) continue;
+      _barDown[i] = down;
+      for (final m in _barMeshes) {
+        m.setInstanceTransform(i, down ? _hidden : b.slot);
+      }
+    }
   }
 
   /// Moves the spark pool onto the next uncollected sparks.

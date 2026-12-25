@@ -260,12 +260,12 @@ def jardim(w, y0, y1, seed=1):
     h = y1 - y0
     P = [box(0, (y0 + y1) / 2, .3, w, h, .5, '#0E3B26', **lit('#0C5A36', .35))]
     C = ['#1F9A55', '#2FBF6B', '#0F7A4A', '#7CC83E', '#14653C', '#B5E04A']
-    ny = int(h / 2.7)
+    ny = int(h / 2.5)
     for j in range(ny):
         for i in range(4):
             c = rnd.choice(C)
-            P.append(ball(-w / 2 + w * (i + .5) / 4 + rnd.uniform(-.8, .8), y0 + h * (j + .5) / ny + rnd.uniform(-.7, .7),
-                          .6, [rnd.uniform(1.5, 2.5), rnd.uniform(1.0, 1.9), rnd.uniform(.5, 1.2)], c, 7, 4,
+            P.append(ball(-w / 2 + w * (i + (.72 if j % 2 else .28)) / 4 + rnd.uniform(-.5, .5), y0 + h * (j + .5) / ny + rnd.uniform(-.7, .7),
+                          .6, [w * rnd.uniform(.11, .16), rnd.uniform(1.2, 2.0), rnd.uniform(.5, 1.2)], c, 7, 4,
                           **lit(c, .35)))
     for j in range(ny // 2):  # flowers
         c = rnd.choice([PINK, MANGO, '#FFFFFF', CORAL])
@@ -294,7 +294,7 @@ EMPENAS = [
 def portal_vao_livre():
     """Tribute to the museum on the avenida Paulista: a glass hall hung from
     two red frames, legs astride the elevado. y=0 is the street."""
-    red = dict(color='#D8152B', **lit('#FF1F35', .75))
+    red = dict(color='#E0162B', **lit('#FF1F35', .55))
     L, b, t, d = 19.0, 15.6, 25.4, 7.5   # half span, hall floor, hall roof, half depth
     P = []
     for z in (-d, d):
@@ -303,14 +303,22 @@ def portal_vao_livre():
         P.append(dict(shape='box', pos=[0, 28.4, z], size=[2 * L + 2.2, 2.5, 2.6], **red))
     P += [box(0, b - .5, 0, 34.6, 1.1, 18, '#C9C4BA', **lit('#FFE9C8', .25)),
           box(0, t + .4, 0, 34.6, .9, 18, '#C9C4BA', **lit('#FFE9C8', .15)),
-          box(0, (b + t) / 2, 0, 33.4, t - b, 16.4, '#2A3444', **lit('#FFE2B0', .8)),
+          box(0, (b + t) / 2, 0, 33.4, t - b, 16.2, '#1A2430', **lit('#FFC98A', .18)),
           box(0, (b + t) / 2, 0, 34.2, .5, 17.4, '#C9C4BA')]
+    rnd = random.Random(9)
+    for z in (-8.18, 8.18):  # the lit gallery, bay by bay, with a bright ceiling line on both floors
+        for k in range(14):
+            for y, g in ((b + 2.6, .34), (b + 7.3, .5)):
+                P.append(box(-15.6 + 2.4 * k, y, z, 2.3, 4.1, .1, '#20303E',
+                             **lit(rnd.choice(['#FFDCA6', '#FFE9C8', '#FFD08C']), g * rnd.uniform(.7, 1.25))))
+        P += [box(0, y, z * 1.01, 33.2, .32, .12, '#FFFFFF', **lit('#FFF1D8', 1.5)) for y in (b + 4.4, t - .35)]
+    P += [box(s * 16.75, y, 0, .1, 4.1, 15.6, '#20303E', **lit('#FFDCA6', .4)) for s in (-1, 1) for y in (b + 2.6, b + 7.3)]
     for z in (-8.3, 8.3):   # mullions and, behind the glass, paintings
         P.append(box(-16.8, (b + t) / 2, z, .28, t - b, .3, '#23262E', repeat=dict(n=15, step=[2.4, 0, 0])))
         for i, c in enumerate((PINK, CYAN, MANGO, GREEN, VIOLET, CORAL, '#FFFFFF')):
             x = -14.4 + i * 4.8
             y = b + (2.6 if i % 2 else 7.4)
-            P.append(box(x, y, z * 1.005, 1.9, 2.6, .3, c, **lit(c, 1.0)))
+            P.append(box(x, y, z * 1.005, 1.9, 2.6, .3, c, **lit(c, 1.3)))
     for x in (-15, -9, 9, 15, 0):   # soffit light lines over the lanes
         P.append(box(x, b - 1.15, 0, .35, .2, 17, '#FFFFFF', **lit(PINK if x else MANGO, 1.9)))
     for z in (-9.0, 9.0):
@@ -345,15 +353,16 @@ def copan():
         return q
     rnd = random.Random(4)
     P = []
-    tiers = [(8, 26), (26, 45), (45, 62), (62, 80), (80, 97), (97, 110)]
     for i in range(len(N) - 1):
-        P.append(dict(shape='prism', points=band(i, -1.6), y0=0, y1=8, color='#3A2B2A', **lit('#FFC46B', 1.0)))
-        for a, b in tiers:
-            c, g = rnd.choice([(WARM, .75), (WARM, .5), ('#FFC27A', .6), (COOL, .45), (WARM, .3)])
-            P.append(dict(shape='prism', points=band(i, -.5), y0=a, y1=b, color='#2A2836', **lit(c, g)))
-        P.append(dict(shape='prism', points=band(i, .9), y0=8, y1=9.4, color='#C9C2B2', **lit('#FFE9C8', .22),
+        P.append(dict(shape='prism', points=band(i, -1.6), y0=0, y1=8, color='#3A2B2A', **lit('#FFB455', .75)))
+        P.append(dict(shape='prism', points=band(i, -.7), y0=8, y1=110, color='#2A2836', **lit('#FFC890', .06)))
+        for f in range(32):     # some flats are still up
+            if rnd.random() < .42:
+                c, g = rnd.choice([(WARM, .75), (WARM, .4), ('#FFB870', .6), ('#FFB870', .3), (COOL, .4), ('#FF9AC8', .2)])
+                P.append(dict(shape='prism', points=band(i, -.4), y0=9.2 + f * 3.2, y1=11.3 + f * 3.2, color='#2A2836', **lit(c, g)))
+        P.append(dict(shape='prism', points=band(i, .9), y0=8, y1=9.3, color='#D6CFBF', **lit('#FFE2BC', .1),
                       repeat=dict(n=32, step=[0, 3.2, 0])))
-        P.append(dict(shape='prism', points=band(i, 1.1), y0=110.6, y1=115.2, color='#D8D0C0', **lit('#FFE9C8', .3)))
+        P.append(dict(shape='prism', points=band(i, 1.1), y0=110.6, y1=115.2, color='#D8D0C0', **lit('#FFE2BC', .14)))
         P.append(dict(shape='prism', points=band(i, 1.4), y0=113.6, y1=114.6, color=PINK, **lit(PINK, 1.8)))
         P.append(dict(shape='prism', points=band(i, 1.35), y0=7.2, y1=8, color=PINK, **lit(PINK, 1.5)))
     P += [box(-8, 117, -5, 12, 5, 9, '#B9B2A4', yaw=-8), box(24, 116.6, -8, 9, 4.4, 8, '#B9B2A4', yaw=30),
@@ -390,7 +399,7 @@ def italia():
 def consolacao():
     """Igreja da Consolação: one tall front tower. Local +z = the front (north)."""
     wall, trim = '#C98A5E', '#F0DFC0'
-    up = lit('#FF9E5A', .35)
+    up = lit('#FF9E5A', .2)
     P = [box(0, 9, -26, 20, 18, 40, wall, **up), dict(shape='gable', pos=[0, 18, -26], size=[21, 8, 41], color='#5C3A34'),
          box(0, 6, -26, 30, 12, 34, wall, **up),
          ball(0, 22, -38, [8, 11, 8], '#4E8F86', 14, 6, half=True, **lit('#3FD0B0', .3)),
@@ -408,6 +417,11 @@ def consolacao():
           box(0, 4, 5.6, 4.2, 7.6, .4, '#FFC46B', **lit(MANGO, 1.4)),
           ball(0, 16.5, 5.6, [2.7, 2.7, .3], '#FFC46B', 14, 6, **lit(MANGO, 1.7)),
           dict(shape='torus', pos=[0, 16.5, 5.8], r=3.0, tube=.35, axis='z', seg=18, sides=4, color=trim, **lit(WARM, .8))]
+    for s in (-1, 1):    # aisles and nave: buttresses, lit windows, cornices
+        P += [box(s * 15.3, 6.6, -10 - k * 6.4, 1.3, 13.2, 1.3, trim, **lit(WARM, .16)) for k in range(6)]
+        P += [box(s * 15.1, 6.4, -13.2 - k * 6.4, .4, 5.4, 2.2, '#FFC46B', **lit(MANGO, 1.1)) for k in range(5)]
+        P += [ball(s * 10.1, 14.8, -13.2 - k * 6.4, [.3, 1.2, 1.2], '#FFC46B', 10, 6, **lit(MANGO, 1.1)) for k in range(5)]
+        P += [box(s * 15.1, 12.2, -26, .8, .7, 34.6, trim, **lit(WARM, .25)), box(s * 10.1, 18, -26, .9, .7, 41, trim, **lit(WARM, .25))]
     for a in range(4):   # belfry openings on the four faces, clock below
         c, s = round(math.cos(a * math.pi / 2)), round(math.sin(a * math.pi / 2))
         P += [box(s * 5.6 + c * q, 28, c * 5.6 + s * q, 1.5 if c else .4, 7, 1.5 if s else .4, '#FFC46B', **lit(MANGO, 1.5))
@@ -424,35 +438,44 @@ def consolacao():
 def theatro():
     """Theatro Municipal. Local +z = the main front on the praça Ramos."""
     st, st2, cop = '#D9B98A', '#F2DFB8', '#3F8F7C'
-    up = lit('#FFB65A', .42)
-    glass = lit('#FF9A2E', 1.35)
-    P = [box(0, 1, 1, 52, 2, 76, st2, **lit(WARM, .3)),
-         box(0, 10, -4, 44, 18, 62, st, **up), box(0, 19.5, -4, 46, 1.4, 64, st2, **lit(WARM, .6)),
+    up = lit('#FFA64A', .2)
+    glass = lit('#FF9A2E', 1.15)
+    P = [box(0, 1, 1, 52, 2, 76, st2, **lit(WARM, .15)),
+         box(0, 10, -4, 44, 18, 62, st, **up), box(0, 19.5, -4, 46, 1.4, 64, st2, **lit(WARM, .3)),
          box(0, 23, -24, 30, 13, 30, st, **up), dict(shape='gable', pos=[0, 29.5, -24], size=[31, 6, 31], color=cop),
-         box(0, 30, -24, 31.5, .5, 31.5, st2, **lit(WARM, .8))]
+         box(0, 30, -24, 31.5, .5, 31.5, st2, **lit(WARM, .4))]
     # front: rusticated ground floor with arches, giant order, loggia windows
     for x in (-8.4, 0, 8.4):
-        P += [dict(shape='arch', pos=[x, 2, 33.4], size=[8.4, 7.6, 3], opening=[5, 6.2], color=st2, **lit('#FFC77A', .5)),
+        P += [dict(shape='arch', pos=[x, 2, 33.4], size=[8.4, 7.6, 3], opening=[5, 6.2], color=st2, **lit('#FFB65A', .3)),
               box(x, 5, 32, 5, 6, .4, '#FFB040', **glass),
               dict(shape='arch', pos=[x, 10.4, 32.6], size=[8.4, 9.6, 1.2], opening=[4.6, 7.8], color=st, **up),
               box(x, 14, 32, 4.6, 7.4, .4, '#FFB040', **glass)]
-    P += [cyl(x, 10.4, 34.2, .62, 8.6, st2, r2=.52, seg=10, **lit(WARM, .75))
+    P += [cyl(x, 10.4, 34.2, .62, 8.6, st2, r2=.52, seg=10, **lit(WARM, .38))
           for x in (-12.8, -11, -5.1, -3.3, 3.3, 5.1, 11, 12.8)]
-    P += [box(0, 9.9, 33.8, 27, 1.0, 3.8, st2, **lit(WARM, .6)), box(0, 19.8, 33.6, 27.6, 1.8, 3.8, st2, **lit(WARM, .7)),
+    P += [box(0, 9.9, 33.8, 27, 1.0, 3.8, st2, **lit(WARM, .3)), box(0, 19.8, 33.6, 27.6, 1.8, 3.8, st2, **lit(WARM, .35)),
           box(0, 22.2, 33, 20, 3, 2.4, st, **up)]
     for s in (-1, 1):    # corner pavilions with broken pediments and groups of figures
-        P += [box(s * 18.2, 10.6, 30, 10.4, 19.2, 10, st, **up), box(s * 18.2, 20.6, 30, 11.6, 1.4, 11.2, st2, **lit(WARM, .7)),
-              dict(shape='gable', pos=[s * 18.2, 21.2, 30], size=[11.4, 4.4, 11], color=st2, **lit(WARM, .55)),
+        P += [box(s * 18.2, 10.6, 30, 10.4, 19.2, 10, st, **up), box(s * 18.2, 20.6, 30, 11.6, 1.4, 11.2, st2, **lit(WARM, .35)),
+              dict(shape='gable', pos=[s * 18.2, 21.2, 30], size=[11.4, 4.4, 11], color=st2, **lit(WARM, .28)),
               box(s * 18.2, 14, 35.2, 3.6, 7, .4, '#FFB040', **glass), box(s * 18.2, 5.4, 35.2, 3.4, 5.4, .4, '#FFB040', **glass),
-              cyl(s * 14.7, 10, 35.4, .55, 8.8, st2, seg=8, **lit(WARM, .75)), cyl(s * 21.7, 10, 35.4, .55, 8.8, st2, seg=8,
-                                                                               **lit(WARM, .75)),
+              cyl(s * 14.7, 10, 35.4, .55, 8.8, st2, seg=8, **lit(WARM, .38)), cyl(s * 21.7, 10, 35.4, .55, 8.8, st2, seg=8,
+                                                                               **lit(WARM, .38)),
               box(s * 18.2, 27.2, 30, 2.2, 3.6, 2.2, '#4E7F70', **lit('#3FD0B0', .4)),
               ball(s * 18.2, 30, 30, 1.5, '#4E7F70', 8, 5, **lit('#3FD0B0', .4))]
         for z in range(-28, 22, 8):   # long sides
             P += [box(s * 22.1, 13.6, z, .4, 7.4, 3.2, '#FFB040', **glass), box(s * 22.1, 5.4, z, .4, 5, 3, '#FFB040', **glass),
-                  cyl(s * 22.6, 9.6, z + 4, .5, 9, st2, seg=8, **lit(WARM, .6))]
+                  cyl(s * 22.6, 9.6, z + 4, .5, 9, st2, seg=8, **lit(WARM, .3))]
+    # rusticated ground floor, window bars
+    P += [box(s * 18.2, y, 35.05, 10.6, .22, .3, '#7A5A38') for s in (-1, 1) for y in (3.4, 5.6, 7.8, 9.6)]
+    for x in (-8.4, 0, 8.4):
+        P += [box(x, 13.9, 32.4, .22, 7.2, .3, '#6B4422'), box(x, 14.6, 32.4, 4.4, .22, .3, '#6B4422')]
+    for s in (-1, 1):
+        P += [box(s * 18.2, 14, 35.5, .22, 7, .3, '#6B4422'), box(s * 18.2, 15, 35.5, 3.5, .22, .3, '#6B4422'),
+              box(s * 18.2, 5.4, 35.5, .22, 5.4, .3, '#6B4422')]
+        P += [box(s * 22.4, 13.6, z, .3, 7.2, .22, '#6B4422') for z in range(-28, 22, 8)]
+        P += [box(s * 22.4, 14.4, z, .3, .22, 3.2, '#6B4422') for z in range(-28, 22, 8)]
     # the big square copper cupola over the auditorium
-    P += [box(0, 22.6, 12, 26, 6, 26, st, **up), box(0, 26, 12, 27.4, 1, 27.4, st2, **lit(WARM, .8)),
+    P += [box(0, 22.6, 12, 26, 6, 26, st, **up), box(0, 26, 12, 27.4, 1, 27.4, st2, **lit(WARM, .4)),
           dict(shape='box', pos=[0, 30.2, 12], size=[25, 7.4, 25], top=.72, color=cop, **lit('#2FD0A0', .35)),
           dict(shape='box', pos=[0, 36.2, 12], size=[18, 4.6, 18], top=.42, color=cop, **lit('#2FD0A0', .35)),
           cyl(0, 38.4, 12, 2.4, 3.6, st2, seg=10, **lit('#FFD890', 1.4)),
@@ -467,7 +490,7 @@ def theatro():
 def viaduto_cha():
     """Long art-deco concrete viaduct. Local z runs along it, x across."""
     con, L, D = '#C8C2B6', 92, 13.2
-    up = lit('#C9A2FF', .25)
+    up = lit('#A27BFF', .13)
     P = [box(0, D - .9, 0, 23, 1.8, 2 * L, con, **up), box(0, D + .1, 0, 22, .3, 2 * L, '#3A3F4C')]
     piers = [-L + 6, -34, 34, L - 6]
     for z in piers:
@@ -495,15 +518,15 @@ def viaduto_cha():
 def santa_ifigenia():
     """Art-nouveau iron viaduct: three arches of 62 m. Local x runs along it."""
     iron, D, R = '#C98F2A', 15.0, 31.0
-    gold = lit('#FFB52E', .85)
-    P = [box(0, D, 0, 236, .9, 9.4, '#5B4632', **lit('#FFB52E', .15)),
+    gold = lit('#FF9A1A', .6)
+    P = [box(0, D, 0, 236, .9, 9.4, '#5B4632', **lit('#FF9A1A', .15)),
          box(0, D - .8, 4.4, 236, .8, .5, iron, **gold), box(0, D - .8, -4.4, 236, .8, .5, iron, **gold)]
     for c in (-62, 0, 62):
         for z in (-4, 0, 4):
             pt = [(c + R * math.sin(math.radians(a)), 1.2 + 12 * (math.cos(math.radians(a)) - .0) ** 1.35 if abs(a) < 90 else 1.2, z)
                   for a in range(-90, 91, 12)]
             for p, q in zip(pt, pt[1:]):
-                P.append(beam(p, q, .95 if z else .6, iron, **lit('#FFB52E', 1.25 if z else .4)))
+                P.append(beam(p, q, .95 if z else .6, iron, **lit('#FFA01E', 1.0 if z else .3)))
             if z:
                 for p, q in zip(pt, pt[1:]):      # inner chord of the trussed rib
                     if min(p[1], q[1]) > 1.5:
@@ -515,14 +538,14 @@ def santa_ifigenia():
                     if D - .8 - y > .8:
                         P.append(beam((c + x, y, z), (c + x, D - .8, z), .26, iron, **gold))
     for x in (-93, -31, 31, 93):
-        P += [box(x, 1.6, 0, 6.4, 3.2, 12, '#B8A58C', **lit('#FFB52E', .2))]
+        P += [box(x, 1.6, 0, 6.4, 3.2, 12, '#B8A58C', **lit('#FF9A1A', .2))]
         for z in (-5.2, 5.2):                     # pylons with globes
-            P += [box(x, 9.6, z, 2.2, 15, 1.5, '#B8A58C', **lit('#FFB52E', .25)), box(x, 17.6, z, 2.8, 1.2, 2.1, iron, **gold),
+            P += [box(x, 9.6, z, 2.2, 15, 1.5, '#B8A58C', **lit('#FF9A1A', .25)), box(x, 17.6, z, 2.8, 1.2, 2.1, iron, **gold),
                   cyl(x, 18.2, z, .2, 4.2, iron, seg=6), ball(x, 23, z, .8, '#FFF1D0', 8, 5, **lit('#FFE6B0', 2.6)),
                   ball(x - 1.3, 21.8, z, .55, '#FFF1D0', 8, 5, **lit('#FFE6B0', 2.4)),
                   ball(x + 1.3, 21.8, z, .55, '#FFF1D0', 8, 5, **lit('#FFE6B0', 2.4))]
     for s in (-1, 1):                             # abutments
-        P.append(box(s * 107, 7, 0, 22, 14, 9.4, '#B8A58C', **lit('#FFB52E', .2)))
+        P.append(box(s * 107, 7, 0, 22, 14, 9.4, '#B8A58C', **lit('#FF9A1A', .2)))
     for z in (-4.7, 4.7):                         # railing with whiplash rings
         P += [box(0, D + 1.7, z, 236, .22, .22, iron, **gold),
               box(-117, D + .9, z, .16, 1.7, .16, iron, repeat=dict(n=79, step=[3, 0, 0])),
@@ -545,10 +568,9 @@ def jatos():
     for i, (x, z) in enumerate(JATOS):
         c = (CYAN, '#BFF4FF', VIOLET, '#BFF4FF')[i // 2 % 4]
         h = 3.4 + i // 2 % 3 * .8
-        P += [cyl(x + dx, 0, z + dz, .11, h * k, c, r2=.05, seg=5, alpha=.75, **lit(c, 1.3))
-              for dx, dz, k in ((0, 0, 1), (.5, .2, .62), (-.3, .45, .5))]
-        P += [ball(x, h, z, [.3, .42, .3], '#FFFFFF', 6, 4, alpha=.7, **lit('#E8FBFF', 1.0)),
-              cyl(x, 0, z, .8, .06, c, seg=8, **lit(c, 1.5))]
+        P += [cyl(x + dx, 0, z + dz, .2, h * k, c, r2=.03, seg=6, alpha=.55, **lit(c, .9))
+              for dx, dz, k in ((0, 0, 1), (.55, .2, .66), (-.35, .5, .55), (-.2, -.5, .74))]
+        P += [cyl(x, 0, z, .95, .06, '#0E2A3A', seg=10, **lit(c, .8))]
     return P
 
 
@@ -600,9 +622,9 @@ def estacao_luz():
     """Finale: brick station, iron-and-glass shed and the clock tower.
     Local +z = the front on the rua Mauá, facing the podium."""
     br, st, roof = '#B4552F', '#F2DDB4', '#3C4658'
-    up = lit('#FF7A3C', .45)
-    cream = lit('#FFD79A', .85)
-    win = lit('#FFC25A', 1.5)
+    up = lit('#FF6A2C', .32)
+    cream = lit('#FFCB86', .55)
+    win = lit('#FFB648', 1.3)
     P = []
     # long wings with arched windows
     for s in (-1, 1):
@@ -675,7 +697,7 @@ def estacao_luz():
 
 def palm(x, z, h, seed=0, glow=.4):
     """Imperial palm lit from below: ringed trunk, green neck, arching fronds."""
-    P = [cyl(x, 0, z, .52, h * .8, '#B8AFA0', r2=.34, seg=7, **lit('#FFD9A0', .4)),
+    P = [cyl(x, 0, z, .52, h * .8, '#B8AFA0', r2=.34, seg=7, **lit('#FFC890', .16)),
          cyl(x, h * .8, z, .42, h * .13, '#4F9A4A', r2=.2, seg=7, **lit(GREEN, .3))]
     for k in range(11):
         a = 2 * math.pi * k / 11 + seed
@@ -684,7 +706,7 @@ def palm(x, z, h, seed=0, glow=.4):
         lift = .1 if k % 2 else .2
         pt = [(x + c * r * u, y + h * (lift * math.sin(u * 2.2) * 1.2 - .2 * u ** 3), z + s * r * u) for u in (0, .38, .72, 1)]
         for p, q, t in zip(pt, pt[1:], (.3, .5, .26)):
-            P.append(beam(p, q, t, '#2FAE5A', **lit(GREEN, glow if k % 2 else glow * .6)))
+            P.append(beam(p, q, t, '#2FAE5A', **lit(GREEN, glow * .8 if k % 2 else glow * .4)))
     return P
 
 
@@ -774,12 +796,18 @@ def motoboy():
 def metro():
     """Stainless metro car with the red-line stripe; flat roof at 3.2 m."""
     w, L, H = 2.8, 14.0, 3.2
-    P = [box(0, 1.78, 0, w, 2.4, L - .1, '#AEB6C2', metal=.6, rough=.35), box(0, H - .11, 0, w - .16, .22, L, '#8B94A2'),
+    P = [box(0, 1.78, 0, w, 2.4, L - .1, '#D3D9E2', metal=.3, rough=.45), box(0, H - .11, 0, w - .16, .22, L, '#8B94A2'),
          box(0, .42, 0, w - .5, .5, L - .6, '#22252E'), box(0, 1.24, 0, w + .04, .3, L - .06, '#E0162B', **lit('#FF1F35', 1.1)),
-         box(0, 2.1, 0, w + .03, .86, L - 1.4, '#14202C', **lit('#E8F4FF', .8)),
+         box(0, 2.1, 0, w + .03, .86, L - 1.4, '#14202C', **lit('#DDEBFF', .5)),
          box(0, 2.92, 0, w + .02, .1, L - .3, WARM, **lit(WARM, .9))]
-    P += [box(s * (w / 2 + .02), 1.72, z, .08, 2.0, 1.36, '#D0D6DF', metal=.5, rough=.4) for s in (-1, 1) for z in (-4.6, 0, 4.6)]
-    P += [box(s * (w / 2 + .04), 2.08, z + q, .08, .8, .42, '#14202C', **lit('#E8F4FF', 1.0)) for s in (-1, 1) for z in (-4.6, 0, 4.6) for q in (-.32, .32)]
+    P += [box(s * (w / 2 + .02), 1.72, z, .08, 2.0, 1.36, '#E4E8EE', metal=.3, rough=.45) for s in (-1, 1) for z in (-4.6, 0, 4.6)]
+    P += [box(s * (w / 2 + .04), 2.08, z + q, .08, .8, .42, '#14202C', **lit('#DDEBFF', .62)) for s in (-1, 1) for z in (-4.6, 0, 4.6) for q in (-.32, .32)]
+    # window posts, handrail light and late-night passengers
+    P += [box(s * (w / 2 + .03), 2.1, z, .06, .9, .12, '#E4E8EE') for s in (-1, 1) for z in (-6.1, -3.05, -1.55, 1.55, 3.05, 6.1)]
+    P += [box(s * (w / 2 + .025), 2.47, 0, .05, .06, L - 1.5, '#FFFFFF', **lit('#FFFFFF', 1.3)) for s in (-1, 1)]
+    for s in (-1, 1):
+        for z, c in ((-5.7, '#1E2A44'), (-2.7, '#3A2036'), (-1.9, '#20343A'), (1.15, '#2C2440'), (2.35, '#1E2A44'), (5.65, '#3A2A24')):
+            P += [box(s * (w / 2 + .012), 1.84, z, .04, .34, .46, c), box(s * (w / 2 + .012), 2.12, z, .04, .24, .22, c)]
     for z, f in ((L / 2, 1), (-L / 2, -1)):
         P += [box(0, 2.12, z - f * .02, 2.3, 1.0, .1, '#0E1620', **lit('#BFE6FF', .35)), box(0, 1.0, z - f * .02, 2.6, .6, .1, '#E0162B', **lit('#FF1F35', .9 if f > 0 else .25)),
               box(0, 2.82, z - f * .02, 1.4, .26, .12, '#241400', **lit('#FF9A1F', 2.2))]
@@ -823,7 +851,7 @@ CITY = dict(
         dict(name='Minhocão', local='Avenida São João',
              via=[(-23.53670, -46.65034), (-23.53717, -46.64950), (-23.53731, -46.64930)], mode='line',
              mix=['slide', 'yard', 'rail']),
-        dict(name='Santa Cecília', local='Elevado Presidente João Goulart', height=7, mode='line',
+        dict(name='Santa Cecília', local='Minhocão', height=7, mode='line',
              via=[(-23.53731, -46.64930), (-23.53749, -46.64914), (-23.53769, -46.64902), (-23.54040, -46.64781),
                   (-23.54062, -46.64772), (-23.54084, -46.64766), (-23.54107, -46.64766), (-23.54246, -46.64776)]),
         dict(name='Vila Buarque', local='Rua Amaral Gurgel', height=10, mode='line',
@@ -833,14 +861,14 @@ CITY = dict(
         dict(name='Avenida Ipiranga', mode='line', height=0,
              via=[(-23.54685, -46.64572), (-23.54628, -46.64503), (-23.54549, -46.64412), (-23.54500, -46.64354),
                   (-23.54364, -46.64188)], mix=['slide', 'traffic', 'gauntlet']),
-        dict(name='Barão de Itapetininga', local='Rua Barão de Itapetininga',
+        dict(name='Barão de Itapetininga',
              via=[(-23.54364, -46.64188), (-23.5456, -46.63943)],
              mode='path', prefer=['Rua Barão de Itapetininga'], height=0, mix=['slide', 'yard']),
-        dict(name='Anhangabaú', local='Vale do Anhangabaú', mode='line', height=0,
+        dict(name='Vale do Anhangabaú', mode='line', height=0,
              via=[(-23.5456, -46.63943), (-23.54580, -46.63905), (-23.54585, -46.63840), (-23.54560, -46.63762),
                   (-23.54490, -46.63690), (-23.54420, -46.63645), (-23.54340, -46.63605), (-23.54290, -46.63588),
                   (-23.54244, -46.63578), (-23.54190, -46.63597)], mix=['yard', 'rail', 'gauntlet']),
-        dict(name='Cásper Líbero', local='Avenida Cásper Líbero', mode='line', height=8,
+        dict(name='Avenida Cásper Líbero', mode='line', height=8,
              via=[(-23.54190, -46.63597), (-23.54150, -46.63611), (-23.54100, -46.63642), (-23.54040, -46.63645),
                   (-23.53998, -46.63636), (-23.53795, -46.63594), (-23.53714, -46.63577)],
              mix=['gauntlet', 'slide', 'yard']),

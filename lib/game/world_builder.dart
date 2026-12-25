@@ -203,7 +203,9 @@ class ShibuyaWorld {
           ..normalTextureTransform = fs.TextureTransform(scale: vm.Vector2.all(72 / (1180 / 280)))
           // three.js envMapIntensity .24 has no per-material twin here; specular
           // .5 matches the demo's ground reflections best (A/B'd at 320/680 m).
-          ..specular = 0.5,
+          // Seen from the cities' elevated tracks that sheen turns open ground
+          // snow-white, so it is toned down there.
+          ..specular = level.isTokyo ? 0.5 : 0.2,
         'ShibuyaMirrorWetAsphalt');
 
     // DarkModeGoogleMapsGround overlay; fades out during the sky drop.
@@ -1001,13 +1003,18 @@ class ShibuyaWorld {
       final fp = [c(-a / 2, -o / 2), c(a / 2, -o / 2), c(a / 2, o / 2), c(-a / 2, o / 2)];
       _prism(walls, MeshBuf(), fp, -0.5, h - 0.5);
     }
-    _add(
-        walls,
-        pbr(hexColor('#243656'), roughness: 0.68, metallic: 0.24)
-          ..baseColorTexture = tex.glassBase
-          ..emissiveTexture = tex.glassGlow
-          ..emissiveFactor = hexColor('#7FB3F2', 0.52 * 1.6),
-        'DistantTokyoSkyline360');
+    final m = pbr(hexColor('#243656'), roughness: 0.68, metallic: 0.24)
+      ..baseColorTexture = tex.glassBase
+      ..emissiveTexture = tex.glassGlow
+      ..emissiveFactor = hexColor('#7FB3F2', 0.52 * 1.6);
+    if (!level.isTokyo) {
+      // The cities' ring stands much further out: larger windows, no moire.
+      final t = fs.TextureTransform(scale: vm.Vector2(0.22, 0.4));
+      m
+        ..baseColorTextureTransform = t
+        ..emissiveTextureTransform = t;
+    }
+    _add(walls, m, 'DistantTokyoSkyline360');
   }
 
   // ---------------------------------------------------------- barriers

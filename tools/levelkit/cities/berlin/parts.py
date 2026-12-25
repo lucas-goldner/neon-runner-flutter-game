@@ -247,28 +247,87 @@ def wall_art():
 
 
 # --------------------------------------------------------------- pink pipes
-def pink_pipes(length=300, H=8.0):
+def _tube_z(style, x, y, z0, z1, r):
+    """Round-looking horizontal pipe along z: three crossed boxes (an octagon)."""
+    L, z = z1 - z0, (z0 + z1) / 2
+    return [p('box', style, pos=[x, y, z], size=[2 * r * a, 2 * r * b, L]) for a, b in ((1, .42), (.42, 1), (.76, .76))]
+
+
+def _tube_x(style, x0, x1, y, z, r):
+    L, x = x1 - x0, (x0 + x1) / 2
+    return [p('box', style, pos=[x, y, z], size=[L, 2 * r * a, 2 * r * b]) for a, b in ((1, .42), (.42, 1), (.76, .76))]
+
+
+def pink_pipes(length=420, H=8.0):
     """Berlin's overground pink pipes lining the skyway, looping over it.
     on_deck: y = 0 is the track, the ground lies H metres below."""
     P = []
     n = int(length / 60)
     L2 = n * 30
     joint = dict(color='#C7317A', emissive='#FF6FB5', glow=.5, rough=.5)
+    blue = dict(color='#6C5BFF', emissive='#5A48FF', glow=.95, rough=.4)
     for s in (-1, 1):
-        for x, y, r in ((8.0, .55, .42), (9.05, .1, .42)):
-            P.append(p('beam', PINK, **{'from': [s * x, y, -L2], 'to': [s * x, y, L2], 'thick': r * 2}))
-        P.append(box(joint, s * 8.0, .04, -L2 + 5, 1.02, 1.02, .22, repeat=dict(n=n * 6, step=[0, 0, 10])))
-        P.append(box(STEEL, s * 8.6, -H, -L2 + 10, .35, H - .8, .35, repeat=dict(n=n * 3, step=[0, 0, 20])))
+        # above the skyway's 1.25 m girders, so they read as two pink lines
+        P += _tube_z(PINK, s * 8.0, 1.95, -L2, L2, .45) + _tube_z(PINK, s * 9.05, 1.1, -L2, L2, .45)
+        P.append(box(joint, s * 8.0, 1.42, -L2 + 5, 1.06, 1.06, .22, repeat=dict(n=n * 6, step=[0, 0, 10])))
+        P.append(box(STEEL, s * 8.5, -H, -L2 + 10, .35, H + 1.6, .35, repeat=dict(n=n * 3, step=[0, 0, 20])))
+        for e in (-1, 1):  # both ends dive into the ground
+            for x, y in ((8.0, 1.95), (9.05, 1.1)):
+                P += [p('sphere', PINK, pos=[s * x, y, e * L2], r=.5, seg=8, rings=6), cyl(PINK, s * x, -H, e * L2, .45, H + y, seg=8)]
     for i in range(n):  # overhead loops, alternately pink and blue-violet
         z = -L2 + 30 + 60 * i
-        c = PINK if i % 2 == 0 else dict(color='#6C5BFF', emissive='#5A48FF', glow=.95, rough=.4)
-        q = [(-9.05, .1, z), (-9.05, 7.6, z), (-7.9, 8.8, z), (7.9, 8.8, z), (9.05, 7.6, z), (9.05, .1, z)]
-        P += chain(c, q, .9)
-        for a in ((-9.1, 7.5), (9.1, 7.5)):
-            P.append(p('sphere', c, pos=[a[0], a[1], z], r=.62, seg=8, rings=5))
+        c = PINK if i % 2 == 0 else blue
+        P += _tube_x(c, -7.9, 7.9, 8.8, z, .45)
+        for s in (-1, 1):
+            P += [cyl(c, s * 9.05, 1.1, z, .45, 6.5, seg=8), beam(c, (s * 9.05, 7.6, z), (s * 7.9, 8.8, z), .78),
+                  p('sphere', c, pos=[s * 9.05, 7.6, z], r=.5, seg=8, rings=5), p('sphere', c, pos=[s * 7.9, 8.8, z], r=.5, seg=8, rings=5),
+                  p('torus', joint, pos=[s * 9.05, 4.4, z], r=.5, tube=.12, axis='y', seg=8, sides=4)]
         for x in (-4.5, 0, 4.5):
-            P.append(p('torus', joint, pos=[x, 8.8, z], r=.62, tube=.12, axis='x', seg=8, sides=4))
-        P.append(p('beam', lamp('#FFFFFF', 1.4), **{'from': [-7.2, 8.24, z], 'to': [7.2, 8.24, z], 'thick': .12}))
+            P.append(p('torus', joint, pos=[x, 8.8, z], r=.5, tube=.12, axis='x', seg=8, sides=4))
+        P.append(p('beam', lamp('#FFFFFF', 1.4), **{'from': [-7.2, 8.28, z], 'to': [7.2, 8.28, z], 'thick': .12}))
+    return P
+
+
+# ------------------------------------------------------------- street dressing
+def light_balloons(length):
+    """Two rows of glowing white balloons on thin stems."""
+    P, n = [], int(length / 8) + 1
+    z = -(n - 1) * 4.0
+    for s in (-1, 1):
+        rp = dict(n=n, step=[0, 0, 8.0])
+        P += [p('sphere', dict(color='#DCE8F8', emissive='#E6EEFF', glow=.8), pos=[s * 8.8, 3.0, z], radii=[.52, .6, .52], seg=8, rings=5, repeat=rp),
+              box(dict(color='#C8D4E4', emissive='#BFD8FF', glow=.35), s * 8.8, 0, z, .07, 2.45, .07, repeat=rp),
+              box(DARK, s * 8.8, 0, z, .5, .16, .5, repeat=rp)]
+    return P
+
+
+def lime_avenue(length, step=16.0, x=10.2, posters=True):
+    """Lime trees wrapped in golden winter lights, with neon Litfaß columns."""
+    P, n = [], int(length / step) + 1
+    z = -(n - 1) * step / 2
+    leaf = dict(color='#3C7A48', emissive='#4F9A4A', glow=.22, rough=.9)
+    gold = lamp('#FFC052', 1.45)
+    for s in (-1, 1):
+        rp = dict(n=n, step=[0, 0, step])
+        P += [cyl(dict(color='#5A4632', emissive='#FFB84F', glow=.42), s * x, 0, z, .24, 3.7, .17, seg=6, repeat=rp),
+              p('sphere', leaf, pos=[s * x, 6.0, z], radii=[2.55, 2.8, 2.55], seg=9, rings=6, repeat=rp)]
+        for y, r in ((4.6, 2.29), (6.0, 2.64), (7.4, 2.29)):  # on the crown's facet edges
+            P.append(p('torus', gold, pos=[s * x, y, z], r=r, tube=.08, axis='y', seg=9, sides=3, repeat=rp))
+    if posters:
+        for i in range(0, n - 1, 3):
+            s = 1 if (i // 3) % 2 else -1
+            c, k = [s * 9.4, z + (i + .5) * step], i // 3
+            P += [cyl(dict(color='#2B3040', rough=.8), c[0], 0, c[1], .92, .35, seg=12),
+                  cyl(dict(color='#39405A', emissive='#39405A', glow=.4), c[0], .35, c[1], .78, 2.9, seg=12),
+                  cyl(dict(color='#2F6B5C', emissive='#3FA58C', glow=.4), c[0], 3.25, c[1], 1.0, .22, seg=12),
+                  p('sphere', dict(color='#2F6B5C', emissive='#3FA58C', glow=.4), pos=[c[0], 3.45, c[1]], radii=[.8, .7, .8], half=True, seg=10, rings=4),
+                  p('torus', lamp(NEON[k % 6], 2.2), pos=[c[0], 3.3, c[1]], r=1.02, tube=.07, axis='y', seg=14, sides=4)]
+            for j in range(5):  # abstract poster: colour field, disc, bars
+                t = {'from': 72 * j + 20, 'to': 72 * j + 380}
+                a, b = NEON[(k + j) % 6], NEON[(k + j + 2) % 6]
+                P += [dict(box(lamp(a, .95), 0, .6, .0, .78, 2.3, .06), around=dict(n=1, r=.8, center=c, **t)),
+                      dict(box(lamp(b, 1.3), 0, 1.7, .04, .46, .8, .06), around=dict(n=1, r=.8, center=c, **t)),
+                      dict(box(lamp('#FFFFFF', 1.1), 0, .85, .04, .56, .12, .06), around=dict(n=1, r=.8, center=c, **t))]
     return P
 
 
@@ -677,9 +736,9 @@ def wheels(x, zs, r=.34, w=.24):
     return P
 
 
-def lights(w, y, zf, zb, h=.16, front='#FFF1C4', back='#FF1A2E'):
+def lights(w, y, zf, zb, h=.16, front='#FFF1C4', back='#FF0C18'):
     return [box(lamp(front, 2.4), s * w, y, zf, .34, h, .08) for s in (-1, 1)] + \
-           [box(lamp(back, 2.0), s * w, y, zb, .34, h, .08) for s in (-1, 1)]
+           [box(lamp(back, 1.5), s * w, y, zb, .34, h, .08) for s in (-1, 1)]
 
 
 def zweitakter():
@@ -692,7 +751,7 @@ def zweitakter():
          box(dict(color='#C9D0DA', metal=.9), 0, .36, -1.82, 1.5, .13, .12), box(DARK, 0, .52, 1.785, .7, .2, .04)]
     for s in (-1, 1):
         P += [cyl(lamp('#FFF1C4', 2.4), s * .56, .56, 1.76, .001, .001), p('sphere', lamp('#FFF1C4', 2.2), pos=[s * .55, .68, 1.76], radii=[.15, .15, .07], seg=10, rings=6),
-              box(lamp('#FF1A2E', 2.0), s * .66, .6, -1.79, .14, .24, .06), box(b, s * .73, .86, -1.65, .06, .16, .5)]
+              box(lamp('#FF0C18', 1.5), s * .66, .6, -1.79, .14, .24, .06), box(b, s * .73, .86, -1.65, .06, .16, .5)]
         for z in (-.62, .1):
             P.append(box(roof, s * .66, .86, z + .1, .06, .5, .06))
     P = [q for q in P if q.get('height') != .001]
@@ -787,10 +846,10 @@ def ubahn(L=13.0, H=3.2):
         P += [box(dk, 0, 1.45, z, 2.45, 1.2, .1), box(dict(color='#24364A', emissive='#6FC4FF', glow=.5), -.62, 1.55, z + e * .06, .98, .95, .04),
               box(dict(color='#24364A', emissive='#6FC4FF', glow=.5), .62, 1.55, z + e * .06, .98, .95, .04),
               box(lamp('#FFA51E', 1.9), 0, 2.55, z + e * .04, 1.3, .24, .06), box(dk, 0, .35, z + e * .1, .5, .3, .4)]
-        c = '#FFF6D8' if e > 0 else '#FF1A2E'
+        c, g = ('#FFF6D8', 2.6) if e > 0 else ('#FF0C18', 1.5)
         for x in (-.95, .95):
-            P += [box(lamp(c, 2.6), x, .98, z + e * .04, .42, .22, .06)]
-        P.append(box(lamp(c, 2.2), 0, 2.86, z + e * .02, .3, .14, .08))
+            P += [box(lamp(c, g), x, .98, z + e * .04, .42, .22, .06)]
+        P.append(box(lamp(c, g), 0, 2.86, z + e * .02, .3, .14, .08))
     for zz in (-L * .34, L * .34):
         P += wheels(.95, (zz - .8, zz + .8), .4, .2)
     return P

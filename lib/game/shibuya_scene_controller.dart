@@ -655,6 +655,7 @@ class ShibuyaSceneController {
       }
     }
     world.track.syncSparks(sim, _time);
+    world.track.syncLowBars(sim);
     final lit = world.glbWorld.updateSigns(sim.s, 1 / 60, _time,
         finale: state.phase == AppPhase.finale,
         reset: state.phase == AppPhase.skyDrop || state.phase == AppPhase.mapsTitle);
