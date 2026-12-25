@@ -889,7 +889,6 @@ class ShibuyaWorld {
   /// `_buildShibuyaRiverCanal`: 12 m glossy water panels along the OSM river
   /// way (#07182F, emissive #0C284D x.34, roughness .08, metalness .28) plus
   /// .65 x .42 m curbs on both banks.
-  final List<fs.PhysicallyBasedMaterial> riverMats = [];
   void _river() {
     final r = level.meta['shibuyaRiver'] as Map<String, dynamic>?;
     final pts = (r?['points'] as List<dynamic>?) ?? const [];

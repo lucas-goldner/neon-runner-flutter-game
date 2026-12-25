@@ -288,7 +288,7 @@ class ShibuyaSceneController {
     return t;
   }
 
-  /// One Yamanote E235 car with the demo's emissive window/light tweaks.
+  /// One Yamanote E235 car with lit windows, lamps and stripe.
   fs.Node? _yamanoteCar() {
     final t = GlbLibrary.template(glb.props, 'YamanoteTrain');
     if (t == null) return null;
@@ -299,8 +299,8 @@ class ShibuyaSceneController {
         hex = '#FFFBEB';
         k = 3.6;
       } else if (name == 'Yamanote_Windows') {
-        hex = '#D4E9FF';
-        k = 1.45;
+        hex = '#FFE6BC';
+        k = 0.5;
       } else if (name == 'Yamanote_Stripe') {
         hex = '#34A853';
         k = 0.45;

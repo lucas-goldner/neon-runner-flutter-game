@@ -24,7 +24,9 @@ Pick a city on the title map (or open one directly with `?city=rome` on the web)
 | Berlin (3.5 km) | Brandenburger Tor → Museumsinsel → Alexanderplatz |
 | Rome (3.0 km) | Porta del Popolo → Via Sacra → Colosseo |
 
-![Tokyo, São Paulo, New York, London, Berlin and Rome in the game](docs/compare/cities_in_game.png)
+![Tokyo, São Paulo, New York, London, Berlin and Rome in the game](docs/compare/cities_in_game.jpg)
+
+Each city is a small Python file plus an OpenStreetMap extract in `tools/levelkit/cities/`; see `tools/levelkit/README.md` to change one or add your own.
 
 ## Graphics
 
@@ -38,11 +40,11 @@ Every city has its own sky, light and haze, and the whole look is drawn by the s
 | `water`, `foliage`, `model` | Rivers, tree crowns, and the landmarks and carriages |
 | `hero`, `gem`, `light_cone`, `light_pool` | The runner, sparks and street lamps |
 
+![The same spots before and after the shaders](docs/compare/graphics_before_after.jpg)
+
 The title card has a **Graphics** setting. *High* mirrors the road at half resolution and adds moon shadows, *Medium* uses a smaller mirror and no shadows, *Low* drops the mirror, bloom and room interiors. *Auto* starts at High (Medium on phones) and steps down if the game cannot hold 40 frames per second. On the web, `?gfx=low` presets it.
 
 The shaders compile during the normal build through `hook/build.dart`; there is nothing extra to run. `lib/game/looks.dart` holds each city's colours.
-
-Each city is a small Python file plus an OpenStreetMap extract in `tools/levelkit/cities/`; see `tools/levelkit/README.md` to change one or add your own.
 
 ## Obstacles
 
@@ -87,7 +89,7 @@ python3 -I tools/shinjuku_extension/build_level.py
 ## Requirements
 
 - **Flutter 3.47 (stable) or newer** ([Flutter Scene installation guide](https://fscene.dev/getting-started/installation/)).
-- The first build takes about a minute longer while the shaders in `assets/shaders/` compile.
+- The first build takes a little longer while the shaders in `assets/shaders/` compile.
 
 ## Quick Start
 
