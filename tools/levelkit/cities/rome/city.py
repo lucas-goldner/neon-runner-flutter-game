@@ -13,6 +13,7 @@ import sys
 import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
+import balls  # noqa: E402
 import citylib  # noqa: E402
 
 ORIGIN = (41.91315, 12.47538)
@@ -684,6 +685,7 @@ QUERY = citylib.standard_query(BBOX).replace(');\nout geom;', HISTORIC)
 
 CORSO = ['Via del Corso']
 CITY = dict(
+    roller=balls.ROLLER['rome'], swinger=balls.SWINGER['rome'],
     id='rome', name='Rome', country='Italy',
     subtitle='Porta del Popolo → Via Sacra → Colosseo',
     blurb='Race the Corso, leap onto a neon aqueduct and ride the triumph over the Forum to the Colosseum.',

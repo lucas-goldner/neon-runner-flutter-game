@@ -14,6 +14,8 @@ Element types written to the level's `route`:
   trafficBlocks   stretch where cars respawn ahead of the runner
   trainBlocks     stretch with oncoming carriages in the outer lanes
   grindRails / wallRuns / wallToRailTransfers, pinGates, boostRings
+  movers          moving obstacles (see animate()): swinging ball, laser gate,
+                  drone drops, roller, trench, pistons, cross traffic
   sparks          collectibles [s, lateral, height above route] that trace
                   the solution path
 """
@@ -21,9 +23,11 @@ import math
 import sys
 from collections import defaultdict
 
+import numpy as np
+
 LANE = 3.6
 KEYS = ('pinGates', 'boostRings', 'streetBarriers', 'lowBars', 'slidePortals', 'platforms',
-        'grindRails', 'wallRuns', 'wallToRailTransfers', 'trafficBlocks', 'trainBlocks', 'sparks')
+        'grindRails', 'wallRuns', 'wallToRailTransfers', 'trafficBlocks', 'trainBlocks', 'movers', 'sparks')
 
 
 def r2(v):
@@ -515,6 +519,97 @@ def polish(pop, a, b, hard=0.75):
     tighten(pop, a, b, hard)
     dress_combos(pop)
     break_lanes(pop, a, b)
+
+
+MOVER_MIX = ['laser', 'roll', 'swing', 'pit', 'drop', 'piston', 'cross']
+
+
+def animate(pop, a, b, allow=lambda kind, s: True, gates=(), rings=(), every=44.0):
+    """Turns plain rows of barriers and bars into moving obstacles, about one
+    every `every` metres. The lane the sparks run in stays the way through
+    (free, or a jump / slide across the whole track), so a level that could be
+    solved before still can. Each kind keeps clear of what it would hit."""
+    o, lane_w = pop.out, LANE
+    rng = np.random.default_rng(int(a * 7 + b * 13) + len(o['sparks']))
+    rows = defaultdict(list)
+    for k in ('streetBarriers', 'lowBars'):
+        for e in o[k]:
+            if a <= e['s'] <= b:
+                rows[e['s']].append((k, e))
+    single = [e['s'] for k in ('streetBarriers', 'lowBars', 'slidePortals') for e in o[k]]
+    busy = [(e['s0'] - (e['rampLength'] if e['ramp'] else 0) - 20, e['s1'] + 16) for e in o['platforms']]
+    busy += [(e['startS'] - 16, e['endS'] + 22) for e in o['grindRails'] + o['wallRuns']]
+    busy += [(t[0] - 8, t[1] + 34) for t in o['trafficBlocks']]
+    busy += [(t[0] - 45, t[1] + 30) for t in o['trainBlocks']]
+    points = [(e['s'], 13) for e in [*o['boostRings'], *rings]] + [(e['s'], 9) for e in [*o['pinGates'], *gates]]
+    count, last_s = {k: 0 for k in MOVER_MIX}, a - 200
+    recent = []
+    for s in sorted(rows):
+        if s - last_s < every * 0.42:
+            continue
+        near = sorted(abs(q - s) for q in single if abs(q - s) > 0.05)
+        if (near and near[0] < 15) or any(p <= s <= q for p, q in busy) or any(abs(q - s) < r for q, r in points):
+            continue
+        if not pop.clear(s - 12, s + 16):
+            continue
+        trail = [q for q in o['sparks'] if abs(q[0] - s) < 11 and q[2] < 3.2]
+        if trail:
+            lane = round(min(trail, key=lambda q: abs(q[0] - s))[1] / lane_w)
+        else:
+            free = [l for l in (-1, 0, 1) if l not in [e['laneIndex'] for _, e in rows[s]]]
+            lane = free[int(rng.integers(len(free)))] if free else 0
+        lane = max(-1, min(1, lane))
+        flat, street = pop.flat(s - 8, s + 14), pop.y(s) < 0.05
+        ahead = min([q - s for q in single if q > s + 0.05], default=40)
+        ok = {
+            'laser': True, 'drop': flat, 'pit': flat and ahead > 21, 'piston': True,
+            'swing': lane != 0 and pop.straight(s - 40, s + 4, 2.2),
+            'roll': ahead > 17 and pop.straight(s - 45, s + 14, 2.4),
+            'cross': lane != 0 and street and flat and pop.straight(s - 40, s + 4, 2.2),
+        }
+        kinds = [k for k in MOVER_MIX if ok[k] and k not in recent[-2:] and allow(k, s)]
+        if not kinds or rng.random() < 0.06:
+            continue
+        kind = min(kinds, key=lambda k: count[k] + rng.random() * 0.9)
+        m = {'id': pop.id('mover'), 'kind': kind, 's': r2(s), 'groundY': r2(pop.y(s)), 'pos': pop.pt(s, 0),
+             'yaw': pop.yaw(s)}
+        others = [l for l in (-1, 0, 1) if l != lane]
+        arc = slide = False
+        if kind in ('swing', 'piston', 'cross'):
+            m['safe'] = lane
+        elif kind == 'laser':
+            m['high'] = slide = bool(count[kind] % 2)
+            arc = not slide
+        elif kind == 'drop':
+            rng.shuffle(others)
+            m['lanes'] = [int(l) for l in others]
+        elif kind == 'roll':
+            m['lane'] = int(others[int(rng.integers(2))])
+            # later ones swerve on their way
+            m['from'] = m['lane'] if count[kind] < 2 or rng.random() < 0.4 else int(rng.integers(-1, 2))
+            m['travel'] = r2(min(16.0, ahead - 3))
+        elif kind == 'pit':
+            m['length'] = 5.5
+            arc = True
+        o['movers'].append(m)
+        count[kind] += 1
+        recent.append(kind)
+        last_s = s
+        gone = {id(e) for _, e in rows[s]}
+        for k in ('streetBarriers', 'lowBars'):
+            o[k] = [e for e in o[k] if id(e) not in gone]
+        if kind == 'roll':  # the third lane keeps what stood there
+            for k, e in rows[s]:
+                if e['laneIndex'] not in (lane, m['lane'], m['from']):
+                    o[k].append(e)
+        # the spark trail shows the way through
+        mid = s + m.get('length', 0) / 2
+        o['sparks'] = [q for q in o['sparks'] if not (abs(q[0] - mid) < 9.5 and q[2] < 3.4)]
+        if arc:
+            pop.spark_arc(mid, lane, span=15.0)
+        else:
+            pop.sparks(s - 8, s + 7, lane, dy=0.6 if slide else 0.95)
+    print('movers: ' + ', '.join(f'{v} {k}' for k, v in count.items()), file=sys.stderr)
 
 
 STREET_MIX = ['gauntlet', 'yard', 'traffic', 'rail', 'slide', 'yard', 'gauntlet', 'traffic', 'combo']

@@ -19,13 +19,16 @@ class PrimModel {
   /// One mesh per distinct material.
   final List<(fs.MeshGeometry, fs.Material)> pieces;
 
-  factory PrimModel(List<dynamic> parts) => PrimModel.merged([(parts, vm.Matrix4.identity())], moonlit: false);
+  /// One model at the origin. A [prop] never gets carriage windows or roofs.
+  factory PrimModel(List<dynamic> parts, {bool prop = false}) =>
+      PrimModel.merged([(parts, vm.Matrix4.identity())], moonlit: false, prop: prop);
 
   /// Bakes several placed part lists into one model. Colours live in the
   /// vertices, so everything collapses into a few materials: opaque parts by
   /// coarse roughness / metalness, all glowing parts in one unlit mesh (their
   /// moonlight is baked when [moonlit]), and glass per colour.
-  factory PrimModel.merged(List<(List<dynamic>, vm.Matrix4)> models, {bool moonlit = true}) {
+  factory PrimModel.merged(List<(List<dynamic>, vm.Matrix4)> models,
+      {bool moonlit = true, bool prop = false}) {
     final bufs = <String, MeshBuf>{};
     final mats = <String, fs.Material>{};
     for (final (parts, at) in models) {
@@ -37,9 +40,9 @@ class PrimModel {
         final rough = _d(p['rough'], 0.62), metal = _d(p['metal'], 0.1);
         final String key;
         // a carriage roof: the runner's floor for long stretches
-        final roof = !moonlit && p['shape'] == 'box' && _l(p['size'])[0] > 2 && _l(p['size'])[2] > 8 &&
+        final roof = !moonlit && !prop && p['shape'] == 'box' && _l(p['size'])[0] > 2 && _l(p['size'])[2] > 8 &&
             _l(p['pos'])[1] > 2.75;
-        if (leafMaterial != null && p['shape'] == 'sphere' && base.y > base.x * 1.2 && base.y > base.z * 1.2 &&
+        if (leafMaterial != null && moonlit && p['shape'] == 'sphere' && base.y > base.x * 1.2 && base.y > base.z * 1.2 &&
             _d(p['glow']) < 1) {
           key = 'leaves';
           mats.putIfAbsent(key, () => leafMaterial!);
@@ -55,7 +58,7 @@ class PrimModel {
           // softly lit stone keeps its shape: faces turned away glow less
           // what the shader should make of the part (see model.fmat)
           final dark = base.x + base.y + base.z < 0.09;
-          final kind = !moonlit && dark && glow >= 0.3 && glow < 1
+          final kind = !moonlit && !prop && dark && glow >= 0.3 && glow < 1
               ? 0.5
               : (moonlit && glow < 0.7 && base.y < base.x * 1.15 && _span(p) > 3.2 ? 0.75 : 1.0);
           final soft = ((1.6 - glow) / 1.2).clamp(0.0, 1.0) * 0.42;

@@ -10,6 +10,7 @@ import random
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
+import balls  # noqa: E402
 import citylib  # noqa: E402
 
 PINK, GREEN, MANGO, CYAN, VIOLET, CORAL = '#FF2E88', '#19E68C', '#FFB020', '#22D3EE', '#8A4DFF', '#FF5A36'
@@ -841,6 +842,7 @@ for _lm in LANDMARKS:
     _lm['parts'] = tidy(_lm['parts'])
 
 CITY = dict(
+    roller=balls.ROLLER['sao_paulo'], swinger=balls.SWINGER['sao_paulo'],
     id='sao_paulo', seed=1094, name='São Paulo', country='Brasil',
     subtitle='Minhocão → Anhangabaú → Luz',
     blurb='Mural canyons, a runaway metrô and one last sprint for the station clock.',

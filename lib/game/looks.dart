@@ -154,7 +154,7 @@ class CityShaders {
 
   final CityLook look;
   final ShibuyaLevel level;
-  late final fs.PreprocessedMaterial road, sidewalk, street, deck, sky, hero, water, foliage, model, gem, towers, mids, lows, skyline, cone, pool;
+  late final fs.PreprocessedMaterial road, sidewalk, street, deck, sky, hero, water, foliage, model, gem, pit, towers, mids, lows, skyline, cone, pool;
 
   /// Directions towards the moon (or sun), in the scene's frame.
   late final vm.Vector3 orbDir, keyDir;
@@ -238,6 +238,10 @@ class CityShaders {
       ..setVec3('light_a', _rgb(look.lamp, 1.6))
       ..setVec3('light_b', look.neonRgb(0, 1.6));
     s.gem = await load('gem');
+    s.pit = await load('pit');
+    s.pit.parameters
+      ..setVec3('glow', _rgb(look.lamp, 1.1))
+      ..setVec3('pipe', look.neonRgb(0));
     s.model = await load('model');
     s.model.parameters
       ..setVec3('sky', look.fog * 2.2)

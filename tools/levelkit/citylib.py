@@ -743,12 +743,22 @@ def build(city, city_dir):
         label = leg['name'].upper()
         pop.layout(a, b, mixes, lambda s, label=label: label, (a / length), (b / length))
     ob.polish(pop, 70.0, end)
+    # cars that dash across start 9 m from the centre line: no walls there
+    corners = np.array([p for b in buildings for p in b['footprint']] or [[1e6, 1e6]], float)
+
+    def allow(kind, s):
+        if kind != 'cross':
+            return True
+        return all(np.hypot(corners[:, 0] - q[0], corners[:, 1] - q[2]).min() > 5.5
+                   for q in (rt.place(s, -10.5, 0), rt.place(s, 10.5, 0)))
+
+    ob.animate(pop, 95.0, end, allow)
     out = pop.out
     out['sparks'] += [[r2(length - 88 + i * 3.2), 0.0, 0.95] for i in range(20)]
-    if sum(len(out[k]) for k in ('streetBarriers', 'lowBars', 'slidePortals')) < length / 25:
+    if sum(len(out[k]) for k in ('streetBarriers', 'lowBars', 'slidePortals', 'movers')) < length / 26:
         warns.append('low obstacle density')
     for k, sk in (('pinGates', 's'), ('boostRings', 's'), ('streetBarriers', 's'), ('slidePortals', 's'),
-                  ('lowBars', 's'), ('platforms', 's0'), ('grindRails', 'startS'), ('wallRuns', 'startS'),
+                  ('lowBars', 's'), ('movers', 's'), ('platforms', 's0'), ('grindRails', 'startS'), ('wallRuns', 'startS'),
                   ('wallToRailTransfers', 'launchS')):
         out[k].sort(key=lambda e: e[sk])
         for i, e in enumerate(out[k]):
@@ -764,7 +774,8 @@ def build(city, city_dir):
 
     def prop(kind, t, s, **over):
         o = bl.transplant(t, old, rt, t['s'], s)
-        if any(a <= s <= b for a, b in avoid):
+        if any(a <= s <= b for a, b in avoid) or any(
+                m['kind'] in ('cross', 'swing') and abs(m['s'] - s) < 5 for m in out['movers']):
             return
         cnt[kind] = cnt.get(kind, 0) + 1
         o['id'] = f'{city["id"]}_{kind}_{cnt[kind]}'
@@ -788,7 +799,7 @@ def build(city, city_dir):
         def free(q):
             return (all(not e['s0'] - 9 < q < e['s1'] + 6 for e in out['platforms']) and
                     all(not e['startS'] - 6 < q < e['endS'] + 6 for e in out['grindRails'] + out['wallRuns']) and
-                    all(abs(e['s'] - q) > 5 for k in ('pinGates', 'boostRings', 'slidePortals') for e in out[k]) and
+                    all(abs(e['s'] - q) > 5 for k in ('pinGates', 'boostRings', 'slidePortals', 'movers') for e in out[k]) and
                     all(abs(o - q) > 18 for o in overhead) and not any(a <= q <= b for a, b in avoid))
         s = next((q for d in range(0, 80, 2) for q in (s + d, s - d) if 5 < q < length - 40 and free(q)), s)
         overhead.append(s)

@@ -7,7 +7,9 @@ import 'demo_grade.dart';
 import 'fx.dart';
 import 'game_state.dart';
 import 'hero_sim.dart';
+import 'hazard_props.dart';
 import 'level_data.dart';
+import 'movers.dart';
 import 'looks.dart';
 import 'neon_environment.dart';
 import 'glb_library.dart';
@@ -336,7 +338,10 @@ class ShibuyaSceneController {
     return g;
   }
 
+  late HazardProps hazards;
+
   void _buildTraffic() {
+    hazards = HazardProps(world, sim, _car)..build();
     for (final t in sim.taxis) {
       _taxiNodes.add(t.isTrain ? _obstacleTrain() : _car(t.type));
     }
@@ -706,6 +711,7 @@ class ShibuyaSceneController {
     }
     world.track.syncSparks(sim, _time);
     world.track.syncLowBars(sim);
+    hazards.sync(_time, 1 / 60);
     final lit = world.glbWorld.updateSigns(sim.s, 1 / 60, _time,
         finale: state.phase == AppPhase.finale,
         reset: state.phase == AppPhase.skyDrop || state.phase == AppPhase.mapsTitle);
@@ -889,6 +895,13 @@ class ShibuyaSceneController {
         case 'driftNearMiss':
           fx.spawnArc(hero, p, 0.25);
           fx.sparkBurst(p, 18, 1.45, 2.8, math.max(0, sim.groundY));
+        case 'crateLand':
+          fx.sparkBurst(p, 14, 1.2, 2.2, p.y - 0.1);
+        case 'moverHit':
+          fx.sparkBurst(p, 26, 1.5, 3.6, math.max(0, sim.groundY));
+          _bounce?.pushHex(p.x, p.z, '#FF3B30');
+        case 'moverPass':
+          fx.spawnArc(hero, hero + vm.Vector3(0, 1.8, 0), 0.18);
         case 'transfer':
           fx.sparkBurst(p, 22, 1.55, 4, math.max(0, p.y - 0.4));
         case 'boostRing':
@@ -993,6 +1006,16 @@ class ShibuyaSceneController {
         a.play('maps_swell');
       case 'boostRing':
         a.play('boost_ring');
+      case 'crateLand':
+        a.play('land_heavy', volume: 0.7);
+      case 'crossStart':
+        a.play('car_horn', volume: 0.6);
+      case 'moverPass':
+        a.play(switch (sim.movers[e.index].kind) {
+          MoverKind.laser => 'gas_zap',
+          MoverKind.pit || MoverKind.drop || MoverKind.piston => 'near_miss',
+          _ => 'drift_whoosh',
+        }, volume: 0.8);
       case 'transfer':
         a.play('transfer');
       case 'pinGate':

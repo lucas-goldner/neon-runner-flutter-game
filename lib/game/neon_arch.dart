@@ -198,6 +198,13 @@ class NeonArchRig {
         if (lat + 1.35 >= l.minX && lat - 1.35 <= l.maxX && u < want[k]) want[k] = u;
       }
     }
+    // Once the runner is through, the curtain clears before the camera follows.
+    if (a < 0 && a > -16) {
+      final open = 1 - _ss(1.2, 4.2, -a);
+      for (int k = 0; k < 3; k++) {
+        want[k] *= open;
+      }
+    }
     final ig = (ignite * 0.7 + flash * 0.45).clamp(0.0, 1.15);
     for (int k = 0; k < 3; k++) {
       final l = lanes[k];

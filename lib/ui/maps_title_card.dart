@@ -32,14 +32,38 @@ class MapsTitleCard extends StatelessWidget {
     for (final c in cities) {
       if (c.id == cityId) city = c;
     }
-    final chips = [
-      for (final c in cities)
-        // padding instead of Wrap.spacing: IntrinsicWidth ignores the latter
-        Padding(
-          padding: const EdgeInsets.only(right: 8),
-          child: _CityChip(card: c, selected: c.id == cityId, onTap: () => onCity(c.id)),
-        ),
-    ];
+    // an even grid: three columns on upright phones, six everywhere else
+    final cols = size.width < 560 ? 3 : 6;
+    const gap = 8.0;
+    final chipW = math.min(112.0, (size.width - 40 - 52 - 2 - gap * (cols - 1)) / cols);
+    final short = size.height < 480;
+    final chips = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (int r = 0; r * cols < cities.length; r++)
+          Padding(
+            padding: EdgeInsets.only(top: r == 0 ? 0 : gap),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (int i = r * cols; i < math.min(cities.length, (r + 1) * cols); i++)
+                  Padding(
+                    padding: EdgeInsets.only(left: i == r * cols ? 0 : gap),
+                    child: SizedBox(
+                      width: chipW,
+                      child: _CityChip(
+                          card: cities[i],
+                          short: short,
+                          selected: cities[i].id == cityId,
+                          onTap: () => onCity(cities[i].id)),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+      ],
+    );
     final title = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -97,7 +121,7 @@ class MapsTitleCard extends StatelessWidget {
                           children: [title, const SizedBox(width: 28), _PlayButton(onTap: onPlay)],
                         ),
                       const SizedBox(height: 14),
-                      Wrap(runSpacing: 8, children: chips),
+                      chips,
                       const SizedBox(height: 14),
                       Container(
                         padding: const EdgeInsets.only(top: 12),
@@ -182,8 +206,11 @@ class _GraphicsPicker extends StatelessWidget {
 
 /// City picker chip: name, country and route length.
 class _CityChip extends StatefulWidget {
-  const _CityChip({required this.card, required this.selected, required this.onTap});
+  const _CityChip({required this.card, required this.selected, required this.onTap, this.short = false});
   final CityCard card;
+
+  /// Less padding, for screens with little height.
+  final bool short;
   final bool selected;
   final VoidCallback onTap;
 
@@ -211,7 +238,7 @@ class _CityChipState extends State<_CityChip> {
           onTap: on ? null : widget.onTap,
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 140),
-            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
+            padding: EdgeInsets.symmetric(horizontal: 11, vertical: widget.short ? 5 : 8),
             decoration: BoxDecoration(
               color: accent.withValues(alpha: on ? .24 : (_hover ? .14 : .06)),
               borderRadius: BorderRadius.circular(12),
@@ -221,7 +248,10 @@ class _CityChipState extends State<_CityChip> {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(c.name, style: Ui.ui(14, weight: FontWeight.w700, height: 1.1)),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(c.name, maxLines: 1, style: Ui.ui(14, weight: FontWeight.w700, height: 1.1)),
+                ),
                 const SizedBox(height: 3),
                 Text('${(c.lengthM / 1000).toStringAsFixed(1)} km',
                     style: Ui.mono(10.5, weight: FontWeight.w500, color: Ui.textSecondary, height: 1)),

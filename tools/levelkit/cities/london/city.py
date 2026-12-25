@@ -11,6 +11,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
+import balls  # noqa: E402
 import citylib  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -1157,6 +1158,7 @@ def height_guess(t, area, u, x, z):
 
 
 CITY = dict(
+    roller=balls.ROLLER['london'], swinger=balls.SWINGER['london'],
     id='london', name='London', country='United Kingdom',
     subtitle='Big Ben → London Eye → Tower Bridge',
     blurb='Drop in at Big Ben, sprint under the Eye, ride the brick viaducts past the Shard and storm Tower Bridge.',

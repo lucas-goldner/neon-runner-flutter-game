@@ -11,6 +11,11 @@ import 'package:neon_scramble/game/quality.dart';
 import 'package:neon_scramble/ui/hud_overlay.dart';
 import 'package:neon_scramble/ui/maps_title_card.dart';
 
+const _cities = [
+  'Tokyo', 'São Paulo', 'New York', 'London', 'Berlin', 'Rome', //
+  'Paris', 'Istanbul', 'Cairo', 'Hong Kong', 'Singapore', 'Sydney',
+];
+
 const _sizes = [Size(360, 640), Size(390, 844), Size(430, 932), Size(667, 375), Size(844, 390), Size(768, 1024), Size(1280, 720)];
 
 Future<void> _fonts() async {
@@ -43,7 +48,7 @@ void _onScreen(WidgetTester t, Finder f, Size size) {
 void main() {
   setUpAll(_fonts);
   final cards = [
-    for (final n in ['Tokyo', 'São Paulo', 'New York', 'London', 'Berlin', 'Rome'])
+    for (final n in _cities)
       CityCard.fromJson({
         'id': n,
         'name': n,
@@ -71,7 +76,7 @@ void main() {
       }
       expect(levels, GfxQuality.values);
       expect(plays, 1);
-      expect(picked, ['Tokyo', 'São Paulo', 'New York', 'London', 'Rome']);
+      expect(picked, [for (final c in _cities) if (c != 'Berlin') c]);
     });
     testWidgets('hud $tag', (t) async {
       final level = ShibuyaLevel.parse(File('assets/data/levels/rome.json').readAsStringSync());

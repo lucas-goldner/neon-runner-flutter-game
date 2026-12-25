@@ -7,6 +7,7 @@ import os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', '..'))
 sys.path.insert(0, HERE)
+import balls
 import citylib
 import parts as m
 
@@ -17,6 +18,7 @@ def berlin_height(tags, area, u, x, z):
 
 
 CITY = dict(
+    roller=balls.ROLLER['berlin'], swinger=balls.SWINGER['berlin'],
     id='berlin', name='Berlin', country='Germany',
     subtitle='Brandenburger Tor → Museumsinsel → Alexanderplatz',
     blurb='Sprint through the Gate, ride the pink pipes over Unter den Linden and light up the TV tower.',

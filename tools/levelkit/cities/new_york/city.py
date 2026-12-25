@@ -15,6 +15,7 @@ DIR = os.path.dirname(os.path.abspath(__file__))
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.join(DIR, '..', '..'))
 sys.path.insert(0, DIR)
+import balls  # noqa: E402
 import citylib  # noqa: E402
 import ny_parts as ny  # noqa: E402
 
@@ -439,6 +440,7 @@ LANDMARKS = [
 ]
 
 CITY = dict(
+    roller=balls.ROLLER['new_york'], swinger=balls.SWINGER['new_york'],
     id='new_york', name='New York', country='USA',
     subtitle='Broadway → Brooklyn Bridge → DUMBO',
     blurb='Ticker tape, a runaway El and a sprint through the stone arches over the East River.',

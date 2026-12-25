@@ -32,10 +32,16 @@ class StreetLamps {
             [(q[0] as num).toDouble(), (q[2] as num).toDouble()],
     ];
 
+    final movers = [
+      for (final m in level.route['movers'] as List<dynamic>? ?? const [])
+        if (m['kind'] == 'cross' || m['kind'] == 'swing') (m['s'] as num).toDouble(),
+    ];
+
     int n = 0;
     for (double s = 16; s < sp.length - 12; s += spacing, n++) {
       sp.sample(s, o);
       if (o.surface == 'hero_ramp' || o.surface == 'viaduct' || o.surface == 'ramp') continue;
+      if (movers.any((m) => (m - s).abs() < 6)) continue;
       final deck = o.surface == 'skyramp';
       final side = n.isEven ? 1.0 : -1.0;
       final lat = deck ? 6.55 : 7.9;

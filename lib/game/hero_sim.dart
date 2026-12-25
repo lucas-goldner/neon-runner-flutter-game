@@ -4,6 +4,7 @@ import 'package:vector_math/vector_math.dart' as vm;
 
 import 'game_state.dart';
 import 'level_data.dart';
+import 'movers.dart';
 import 'route_spline.dart';
 
 // Constants taken from the web demo's simulation core.
@@ -207,6 +208,16 @@ class HeroSim {
     lowBars = [
       for (final p in r['lowBars'] as List<dynamic>? ?? const []) LowBarRt(p as Map<String, dynamic>),
     ]..sort((a, b) => a.s.compareTo(b.s));
+    var mi = 0;
+    movers = [
+      for (final m in r['movers'] as List<dynamic>? ?? const []) MoverRt(m as Map<String, dynamic>, mi++),
+    ];
+    moverNames = {
+      MoverKind.swing: ((level.meta['swinger'] as Map?)?['name'] as String?) ?? 'WRECKING BALL',
+      MoverKind.roll: ((level.meta['roller'] as Map?)?['name'] as String?) ?? 'BIG BALL',
+    };
+    swingR = (((level.meta['swinger'] as Map?)?['radius'] as num?) ?? 1.5).toDouble();
+    rollR = (((level.meta['roller'] as Map?)?['radius'] as num?) ?? 1.15).toDouble();
     sparks = [
       for (final p in r['sparks'] as List<dynamic>? ?? const [])
         [for (final v in p as List<dynamic>) (v as num).toDouble()],
@@ -244,6 +255,11 @@ class HeroSim {
   final List<DriftCar> drift = [];
   late final List<PlatformRt> platforms;
   late final List<LowBarRt> lowBars;
+
+  /// Moving obstacles, sorted by s.
+  late final List<MoverRt> movers;
+  late final Map<MoverKind, String> moverNames;
+  late final double swingR, rollR;
 
   /// Collectible bolts: [s, lateral, height above the track], sorted by s.
   late final List<List<double>> sparks;
@@ -336,6 +352,9 @@ class HeroSim {
     portalDone = List.filled(portals.length, false);
     barrierDone = List.filled(barriers.length, false);
     barDone = List.filled(lowBars.length, false);
+    for (final m in movers) {
+      m.reset();
+    }
     sparkTaken = List.filled(sparks.length, false);
     sparkCount = _sparkFrom = 0;
     _lift = 0;
@@ -687,6 +706,7 @@ class HeroSim {
       boostBonus = math.max(0, boostBonus * math.exp(-dt / (1.65 * 0.36)) - 0.65 * dt);
     }
     _updateTraffic(dt);
+    _stepMovers(dt);
     if (state.phase == AppPhase.mapsTitle || state.phase == AppPhase.loading) {
       return;
     }
@@ -1349,6 +1369,133 @@ class HeroSim {
     }
   }
 
+  // ---------------------------------------------------- moving obstacles
+  void _stepMovers(double dt) {
+    for (final m in movers) {
+      if (m.s > s + 220) break;
+      final before = m.falling.toList();
+      final far = m.ahead;
+      m.step(dt, s, speed);
+      if (m.kind == MoverKind.cross && far > 42 && m.ahead <= 42) _emit('crossStart', index: m.index);
+      for (int i = 0; i < before.length; i++) {
+        if (before[i] >= 0 && before[i] < MoverRt.fallTime && m.falling[i] >= MoverRt.fallTime) {
+          spline.sample(m.s, _tmp);
+          final lat = kLaneW * m.lanes[i];
+          _emit('crateLand',
+              px: _tmp.x + _tmp.rx * lat, py: _tmp.y + 0.2, pz: _tmp.z + _tmp.rz * lat, index: m.index);
+        }
+      }
+    }
+  }
+
+  void _resolveMovers() {
+    final h = y - _now.y; // feet above the track
+    final sliding = move == SimMove.slide || slideTimer > 0;
+    for (final m in movers) {
+      if (m.s > s + 26) break;
+      if (m.passed || m.s + m.length < prevS - 3) continue;
+      // touching it right now, and how it throws the runner
+      var touch = false;
+      var clear = s > m.s + m.length + 1.0;
+      switch (m.kind) {
+        case MoverKind.swing:
+          final r = swingR;
+          touch = (s - m.s).abs() < 1.1 &&
+              (lateral - m.swingLateral).abs() < r * 0.85 + 0.4 &&
+              h < m.swingY + r * 0.7 &&
+              h + (sliding ? 0.8 : 1.6) > m.swingY - r * 0.85;
+        case MoverKind.laser:
+          final lo = m.beamY - 0.08, hi = m.beamY + MoverRt.beamGap;
+          touch = (s - m.s).abs() < 0.7 && h < hi && h + (sliding ? 0.9 : 1.7) > lo;
+        case MoverKind.drop:
+          for (int i = 0; i < m.lanes.length; i++) {
+            final cy = m.crateY(i);
+            if ((s - m.s).abs() < 1.2 &&
+                (lateral - kLaneW * m.lanes[i]).abs() < 1.7 &&
+                h < cy + MoverRt.crateH - 0.1 &&
+                h + 1.5 > cy) {
+              touch = true;
+              m.hitLane = m.lanes[i];
+            }
+          }
+        case MoverKind.roll:
+          touch = (s - m.rollS).abs() < rollR * 0.8 &&
+              (lateral - m.rollLateral).abs() < rollR + 0.35 &&
+              h < rollR * 1.75;
+          clear = s > m.rollS + 1.5;
+        case MoverKind.pit:
+          touch = s > m.s + 0.5 && s < m.s + m.length - 0.4 && h < 0.12;
+        case MoverKind.piston:
+          for (final l in const [-1, 0, 1]) {
+            final top = m.pistonY(l);
+            if ((s - m.s).abs() < 1.2 && (lateral - kLaneW * l).abs() < MoverRt.pistonHalf + 0.3 && top > 0.5 && h < top - 0.1) {
+              touch = true;
+              m.hitLane = l;
+            }
+          }
+        case MoverKind.cross:
+          final v = crossDims(m);
+          touch = (s - m.s).abs() < v[0] * 0.5 + 0.5 &&
+              (lateral - m.crossLateral).abs() < v[2] * 0.5 + 0.3 &&
+              h < v[1] - 0.1;
+      }
+      if (touch) {
+        m.passed = m.hit = true;
+        _emit('moverHit', py: y + 0.8, index: m.index);
+        if (invulnTimer > 0) continue;
+        switch (m.kind) {
+          case MoverKind.pit:
+            vy = math.max(vy, 9.6); // springs back out
+            grounded = false;
+            jumpCount = 1;
+            slideTimer = 0;
+            move = SimMove.vault;
+          case MoverKind.cross:
+            y = math.max(y, _now.y + crossDims(m)[1] + 0.11);
+            vy = math.max(vy, 8.4);
+            grounded = false;
+            canRoofVault = false;
+            jumpCount = 1;
+            slideTimer = 0;
+            move = SimMove.vault;
+          case MoverKind.swing:
+            laneIndex = m.safe; // knocked aside
+          default:
+        }
+        _stumble(keepAirborne: !grounded);
+      } else if (clear) {
+        m.passed = true;
+        final (label, base) = switch (m.kind) {
+          MoverKind.swing => ('${moverNames[m.kind]} DODGED', 400),
+          MoverKind.roll => ('${moverNames[m.kind]} ${h > 0.6 ? 'HOPPED' : 'DODGED'}', h > 0.6 ? 600 : 300),
+          MoverKind.laser => (m.high ? 'LASER SLIDE' : 'LASER HOP', 350),
+          MoverKind.pit => ('TRENCH LEAP', 350),
+          MoverKind.drop => ('SPECIAL DELIVERY', 250),
+          MoverKind.piston => ('PISTON DASH', 350),
+          MoverKind.cross => ('CROSS TRAFFIC', 400),
+        };
+        voltage = math.min(15, voltage + 0.8);
+        final pts = _award('mover_${m.kind.name}', label, base);
+        _popup(label, bonus: pts, accent: CalloutAccent.vault);
+        _emit('moverPass', index: m.index);
+      }
+    }
+  }
+
+  /// Size [width, height, length] of the car a [MoverKind.cross] uses.
+  List<double> crossDims(MoverRt m) => crossCars[m.index % crossCars.length].$2;
+
+  /// Street vehicles short enough to dash across the track.
+  late final List<(String, List<double>)> crossCars = () {
+    final own = [
+      for (final v in level.vehicles)
+        (v['type'] as String, [for (final d in v['size'] as List<dynamic>) (d as num).toDouble()]),
+    ];
+    final all = own.isNotEmpty ? own : [for (final t in kFleetTypes) (t, kVehicleDims[t]!)];
+    final short = [for (final v in all) if (v.$2[2] <= 5.6) v];
+    return short.isEmpty ? [all.first] : short;
+  }();
+
   void _collectSparks() {
     while (_sparkFrom < sparks.length && sparks[_sparkFrom][0] < prevS - 6) {
       _sparkFrom++;
@@ -1404,6 +1551,7 @@ class HeroSim {
       }
     }
     if (onRailOrWall) return;
+    _resolveMovers();
     _resolvePlatforms();
     _resolveLowBars();
     // Street barriers
@@ -1843,6 +1991,12 @@ class HeroSim {
       final d = (barriers[i]['s'] as num).toDouble() - s;
       if (d > 80) break;
       if (d > 0.4 && ((barriers[i]['lateral'] as num).toDouble() - lat).abs() < 1.9) add(d, speed, 0);
+    }
+    for (final m in movers) {
+      final d = m.s - s;
+      if (d > 90) break;
+      final k = m.passed ? null : m.blocks(lane);
+      if (d > (m.kind == MoverKind.pit ? 0.4 : -0.8) && k != null) add(math.max(0.1, d), speed, k);
     }
     for (final v in lowBars) {
       final d = v.s - s;

@@ -641,8 +641,10 @@ def main():
 
     # ---- dense obstacle layout (shared generator, tools/levelkit) --------
     sys.path.insert(0, os.path.join(ROOT, 'tools', 'levelkit'))
+    import balls
     import obstacles as ob
     lvl['meta']['carriage'] = CARRIAGE
+    lvl['meta']['roller'], lvl['meta']['swinger'] = balls.ROLLER['tokyo'], balls.SWINGER['tokyo']
     pop = ob.Populator(new, np.random.default_rng(20261225), palette, 'shinjuku',
                        avoid=[under_rng], carriage=CARRIAGE, arch_text=('ネオン', 'NeonArch_CrestJP'))
     pop.layout(sec_a + 25, s_ramp0 - 25, ob.STREET_MIX, place_name, 0.25, 0.85)
@@ -664,12 +666,16 @@ def main():
     ob.tighten(pop, sec_a, sec_b + 46, 0.75, R['pinGates'], R['boostRings'])
     ob.dress_combos(pop)
     ob.break_lanes(pop, sec_a, sec_b + 46)
+    # moving obstacles; masts and wires over the viaduct leave no room for a
+    # swinging ball, its sleepers none for a trench
+    ob.animate(pop, sec_a + 10, sec_b + 30,
+               lambda kind, s: s < s_ramp0 or kind not in ('swing', 'cross', 'pit'), R['pinGates'], R['boostRings'])
     # spark lines on the original Shibuya stretches (their layout is untouched)
     for a, b in ((52, 70), (108, 122), (190, 204), (sec_b + 40, sec_b + 66), (sec_b + 150, sec_b + 182)):
         pop.sparks(a, b, 0)
     for k in ob.KEYS:
         add[k] += pop.out[k]
-    for k in ('lowBars', 'platforms', 'sparks', 'trafficBlocks', 'trainBlocks'):
+    for k in ('lowBars', 'platforms', 'movers', 'sparks', 'trafficBlocks', 'trainBlocks'):
         R[k] = sorted(add[k], key=lambda e: e[0] if isinstance(e, list) else e.get('s', e.get('s0')))
     print('obstacles: ' + pop.report(), file=sys.stderr)
 
