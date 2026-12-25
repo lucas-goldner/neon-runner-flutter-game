@@ -5,8 +5,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_scene/scene.dart' as fs;
 
 import '../game/game_state.dart';
+import '../game/level_data.dart';
 import '../game/shibuya_scene_controller.dart';
 import '../game/sound_fx.dart';
+import 'city_map_view.dart';
 import 'hud_overlay.dart';
 import 'loading_screen.dart';
 import 'maps_title_card.dart';
@@ -30,7 +32,7 @@ class _NeonScrambleGameScreenState extends State<NeonScrambleGameScreen>
     with SingleTickerProviderStateMixin {
   late final GameState _state;
   late final SoundFx _soundFx;
-  late final ShibuyaSceneController _controller;
+  late ShibuyaSceneController _controller;
   late final Ticker _ticker;
   final FocusNode _focusNode = FocusNode();
 
@@ -52,8 +54,41 @@ class _NeonScrambleGameScreenState extends State<NeonScrambleGameScreen>
     _state = GameState();
     _soundFx = SoundFx();
     _controller = ShibuyaSceneController(state: _state, soundFx: _soundFx);
-    _controller.initialize();
+    _openCity(_q['city'] ?? 'tokyo');
     _ticker = createTicker(_onTick)..start();
+  }
+
+  List<CityCard> _cities = const [];
+  String _cityId = 'tokyo';
+
+  CityCard? get _city {
+    for (final c in _cities) {
+      if (c.id == _cityId) return c;
+    }
+    return null;
+  }
+
+  /// Loads a city into a fresh scene controller (loading screen, then the
+  /// title map of that city). `?city=rome` opens one directly.
+  Future<void> _openCity(String id) async {
+    final cities = await CityCard.loadAll();
+    if (!mounted) return;
+    final known = cities.any((c) => c.id == id) ? id : 'tokyo';
+    final old = _controller;
+    setState(() {
+      _cities = cities;
+      _cityId = known;
+      _state
+        ..phase = AppPhase.loading
+        ..loadingProgress = 0
+        ..street = null
+        ..callout = null;
+      if (old.started) {
+        _controller = ShibuyaSceneController(state: _state, soundFx: _soundFx);
+      }
+    });
+    if (old.started) old.dispose();
+    await _controller.initialize(known);
   }
 
   void _onTick(Duration elapsed) {
@@ -71,7 +106,7 @@ class _NeonScrambleGameScreenState extends State<NeonScrambleGameScreen>
     final sub = int.tryParse(_q['sim'] ?? '') ?? 1;
     // `&freeze=1` holds the frame right after a seek (debug captures).
     if (_q['freeze'] == '1' && _seekDone) return;
-    if (_stopped) return;
+    if (_stopped || !_controller.initialized) return;
     for (int i = 0; i < sub; i++) {
       _controller.tick(dt);
     }
@@ -213,6 +248,15 @@ class _NeonScrambleGameScreenState extends State<NeonScrambleGameScreen>
     _controller.startNewRun();
   }
 
+  /// Back to the title map and its city picker.
+  void _showCities() => setState(() {
+        _state
+          ..phase = AppPhase.mapsTitle
+          ..photoMode = false
+          ..callout = null
+          ..streetPill = null;
+      });
+
   void _togglePhoto() {
     if (!_state.isGameplay) return;
     _controller.resetPhotoCamera();
@@ -255,6 +299,8 @@ class _NeonScrambleGameScreenState extends State<NeonScrambleGameScreen>
       _controller.slide();
     } else if (k == LogicalKeyboardKey.enter && _state.phase == AppPhase.finale) {
       _play();
+    } else if (k == LogicalKeyboardKey.escape && _state.isGameplay) {
+      _showCities();
     } else {
       return KeyEventResult.ignored;
     }
@@ -324,11 +370,16 @@ class _NeonScrambleGameScreenState extends State<NeonScrambleGameScreen>
                         time: _controller.time,
                       ),
                     if (_controller.initialized && title)
-                      ShibuyaMapView(
-                        level: _controller.level,
-                        time: _state.elapsed,
+                      _controller.level.isTokyo
+                          ? ShibuyaMapView(level: _controller.level, time: _state.elapsed)
+                          : CityMapView(level: _controller.level, time: _state.elapsed),
+                    if (title)
+                      MapsTitleCard(
+                        onPlay: _play,
+                        cities: _cities,
+                        cityId: _cityId,
+                        onCity: _openCity,
                       ),
-                    if (title) MapsTitleCard(onPlay: _play),
                     if (_state.isGameplay)
                       HudOverlay(
                         state: _state,
@@ -340,10 +391,16 @@ class _NeonScrambleGameScreenState extends State<NeonScrambleGameScreen>
                         },
                         onTogglePhoto: _togglePhoto,
                         onPlayAgain: _play,
+                        onCities: _showCities,
                         onPhotoPreset: _state.setPhotoPreset,
                       ),
                     if (_state.phase == AppPhase.loading)
-                      LoadingScreen(state: _state),
+                      // debug captures skip the idle animation: software
+                      // rendering would spend all its time repainting it
+                      TickerMode(
+                        enabled: _q['fixdt'] != '1',
+                        child: LoadingScreen(state: _state, subtitle: _city?.subtitle ?? ''),
+                      ),
                   ],
                 );
               },

@@ -113,13 +113,13 @@ class GlbWorld {
   Future<void> buildSigns() async {
     final props = level.route['streetProps'] as Map<String, dynamic>;
     final hosts = <String, Map<String, dynamic>>{
-      for (final b in ((level.meta['heroArchSlots'] as Map<String, dynamic>)['shopfrontBlocks']
+      for (final b in ((level.meta['heroArchSlots'] as Map<String, dynamic>?)?['shopfrontBlocks']
               as List<dynamic>? ??
           const []))
         b['id'] as String: b as Map<String, dynamic>,
     };
     String textFor(dynamic t, int i) =>
-        _signTexts.contains(t) ? t as String : _signTexts[i % _signTexts.length];
+        _signTexts.contains(t) || (!level.isTokyo && t is String && t.isNotEmpty) ? t as String : _signTexts[i % _signTexts.length];
     fs.PhysicallyBasedMaterial signMat(fs.Texture2D tex) => fs.PhysicallyBasedMaterial(
           emissiveTexture: tex,
         )
@@ -217,7 +217,7 @@ class GlbWorld {
       final text = textFor(t['text'], e);
       final tex = tall
           ? await WorldTextures.tallBillboard(text)
-          : await WorldTextures.wideBillboard(text, e);
+          : await WorldTextures.wideBillboard(text, e, sub: level.isTokyo ? null : level.cityName.toUpperCase());
       final mat = signMat(tex);
       final screen = tpl.getChildByName(tall ? 'NeonBillboardTall_ScreenSurface' : 'NeonBillboardWide_ScreenSurface');
       if (screen?.mesh != null) {
@@ -284,6 +284,7 @@ class GlbWorld {
 
   // ------------------------------------------------ Google Stream tower
   void _googleTower() {
+    if (!level.isTokyo) return;
     final slot = (level.meta['heroArchSlots'] as Map<String, dynamic>)['googleStreamTower']
         as Map<String, dynamic>;
     final t = GlbLibrary.template(lib.googleTower, 'GoogleStreamTower');
@@ -330,6 +331,7 @@ class GlbWorld {
 
   // --------------------------------------------- hero architecture (arch)
   void _heroArchitecture() {
+    if (!level.isTokyo) return;
     final slots = level.meta['heroArchSlots'] as Map<String, dynamic>;
     void place(String node, Map<String, dynamic>? s) {
       if (s == null) return;
@@ -485,6 +487,7 @@ class GlbWorld {
         poles.add(GlbLibrary.slot(f, 0.18, p, yaw));
       }
     }
+    if (!level.isTokyo) return; // Tokyo street furniture
     inst('VendingAlcove', vend,
         mat: (n, m) => n == 'Vending_Display' ? emissive(m, '#E0F2FE', 2) : m);
     inst('TransformerPole', poles);

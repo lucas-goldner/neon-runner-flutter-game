@@ -77,6 +77,8 @@ class GroundBounce {
     required vm.Vector4 heroColor,
     required double heroPower,
     required double towerPower,
+    double towerX = 241.1,
+    double towerZ = 260.9,
     required double finalePower,
     required double time,
   }) {
@@ -135,7 +137,7 @@ class GroundBounce {
       final r = _lerp(_lerp(0.08, 0.92, t1), 0.78, t2),
           g = _lerp(_lerp(0.28, 0.52, t1), 0.10, t2),
           b = _lerp(_lerp(0.88, 0.01, t1), 0.07, t2);
-      place(_slots + 1, 241.1, 260.9, 1, 1, 260, towerPower * 52, r, g, b);
+      place(_slots + 1, towerX, towerZ, 1, 1, 260, towerPower * 52, r, g, b);
     } else {
       _nodes[_slots + 1].visible = false;
     }

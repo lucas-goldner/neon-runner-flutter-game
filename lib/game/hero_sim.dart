@@ -95,16 +95,54 @@ const Map<String, List<double>> kVehicleDims = {
   'PandaHatch86': [1.96, 1.314, 4.471],
   'TunerPearlSilver': [2.055, 1.27, 4.676],
   // three-car Yamanote set used as an oncoming viaduct obstacle
-  'YamanoteTrain': [2.95, 3.85, 46.2],
+  kTrainType: [2.95, 3.85, 46.2],
 };
+
+/// Oncoming three-carriage train (Yamanote cars in Tokyo, the city's own
+/// rolling stock elsewhere).
+const String kTrainType = 'Train';
+
+/// A parked carriage set: solid from the front and sides, runnable on top;
+/// `ramp` sets can be entered straight from the track.
+class PlatformRt {
+  PlatformRt(Map<String, dynamic> d)
+      : s0 = (d['s0'] as num).toDouble(),
+        s1 = (d['s1'] as num).toDouble(),
+        lateral = (d['lateral'] as num).toDouble(),
+        lane = (d['laneIndex'] as num).round(),
+        height = (d['height'] as num).toDouble(),
+        cars = (d['cars'] as num).toInt(),
+        carLength = (d['carLength'] as num).toDouble(),
+        ramp = d['ramp'] == true,
+        rampLength = ((d['rampLength'] as num?) ?? 7).toDouble();
+  final double s0, s1, lateral, height, carLength, rampLength;
+  final int lane, cars;
+  final bool ramp;
+
+  /// Where the approach begins (the ramp sits in front of the first car).
+  double get start => ramp ? s0 - rampLength : s0;
+
+  /// Surface height above the track at [s].
+  double topAt(double s) =>
+      ramp && s < s0 ? height * ((s - start) / rampLength).clamp(0.0, 1.0) : height;
+}
+
+/// Overhead bar across one lane: slide under it or change lane.
+class LowBarRt {
+  LowBarRt(Map<String, dynamic> d)
+      : s = (d['s'] as num).toDouble(),
+        lateral = (d['lateral'] as num).toDouble(),
+        top = ((d['top'] as num?) ?? 3.1).toDouble();
+  final double s, lateral, top;
+}
 const List<String> kFleetTypes = [
   'CrownComfortTaxi', 'DriftWidebodyOrange', 'GtrMidnightBlue', 'PandaHatch86', 'TunerPearlSilver',
 ];
 
 /// Lane traffic vehicle (the demo's `taxis` pool entry).
 class Vehicle {
-  Vehicle(this.type, this.laneIndex) {
-    final d = kVehicleDims[type] ?? kVehicleDims['CrownComfortTaxi']!;
+  Vehicle(this.type, this.laneIndex, [List<double>? dims]) {
+    final d = dims ?? kVehicleDims[type] ?? kVehicleDims['CrownComfortTaxi']!;
     width = d[0];
     height = d[1];
     length = d[2];
@@ -115,7 +153,7 @@ class Vehicle {
   /// Shinjuku extension: respawned ahead of Pegman inside a traffic / train
   /// block instead of looping a fixed span.
   bool pooled = false;
-  bool get isTrain => type == 'YamanoteTrain';
+  bool get isTrain => type == kTrainType;
   double startS = 0, endS = 100, laneLateral = 0, speed = 13.4, dir = 1;
   /// Current (barrier-weaving) lateral offset.
   double lateral = 0;
@@ -163,16 +201,23 @@ class HeroSim {
           isRail: seg['isRail'] == true,
         ),
     ];
-    final loop = r['scrambleDriftLoop'] as Map<String, dynamic>;
-    driftCenter = loop['center'] as List<dynamic>;
-    driftAxes = loop['semiAxes'] as List<dynamic>;
-    driftAngle = (loop['angleRad'] as num).toDouble();
-    for (final c in loop['cars'] as List<dynamic>) {
+    platforms = [
+      for (final p in r['platforms'] as List<dynamic>? ?? const []) PlatformRt(p as Map<String, dynamic>),
+    ]..sort((a, b) => a.start.compareTo(b.start));
+    lowBars = [
+      for (final p in r['lowBars'] as List<dynamic>? ?? const []) LowBarRt(p as Map<String, dynamic>),
+    ]..sort((a, b) => a.s.compareTo(b.s));
+    sparks = [
+      for (final p in r['sparks'] as List<dynamic>? ?? const [])
+        [for (final v in p as List<dynamic>) (v as num).toDouble()],
+    ]..sort((a, b) => a[0].compareTo(b[0]));
+    final loop = r['scrambleDriftLoop'] as Map<String, dynamic>?;
+    for (final c in loop?['cars'] as List<dynamic>? ?? const []) {
       drift.add(DriftCar(c['id'] as String, c['vehicleType'] as String,
           (c['phase0'] as num).toDouble(), c['underglow'] as String));
     }
-    final b = (level.meta['googleTower'] as Map<String, dynamic>)['rooftopBeacon'] as List<dynamic>;
-    rooftop = vm.Vector3((b[0] as num).toDouble(), 22, (b[2] as num).toDouble());
+    final fin = level.finale;
+    rooftop = vm.Vector3(fin.x, fin.y, fin.z);
     reset();
   }
 
@@ -197,8 +242,13 @@ class HeroSim {
   late final List<StreetSegment> segments;
   final List<Vehicle> taxis = [];
   final List<DriftCar> drift = [];
-  late final List<dynamic> driftCenter, driftAxes;
-  late final double driftAngle;
+  late final List<PlatformRt> platforms;
+  late final List<LowBarRt> lowBars;
+
+  /// Collectible bolts: [s, lateral, height above the track], sorted by s.
+  late final List<List<double>> sparks;
+  List<bool> sparkTaken = [], barDone = [];
+  int sparkCount = 0, _sparkFrom = 0;
   late final vm.Vector3 rooftop;
   late final Polyline3 _driftLoop = () {
     final pts = [
@@ -285,6 +335,10 @@ class HeroSim {
     gateLit = List.filled(gates.length, false);
     portalDone = List.filled(portals.length, false);
     barrierDone = List.filled(barriers.length, false);
+    barDone = List.filled(lowBars.length, false);
+    sparkTaken = List.filled(sparks.length, false);
+    sparkCount = _sparkFrom = 0;
+    _lift = 0;
     transferDone = List.filled(transfers.length, false);
     nearMisses = 0;
     stumbles = 0;
@@ -368,6 +422,9 @@ class HeroSim {
 
   void _setupTraffic() {
     taxis.clear();
+    // The demo's looping lane traffic belongs to the original Shibuya
+    // stretches; other cities only use the respawning pools.
+    if (!level.isTokyo) return;
     final spans = _groundSpans();
     final buckets = <String, List<Vehicle>>{};
     List<Vehicle> bucket(int span, int lane) => buckets.putIfAbsent('$span:$lane', () => []);
@@ -438,9 +495,24 @@ class HeroSim {
     _trainPool.clear();
     _poolRng = math.Random(7);
     _lastCar = _lastTrain = null;
+    // Weighted vehicle deck from the city's own fleet (or the Tokyo one).
+    final deck = <(String, List<double>?)>[
+      for (final v in level.vehicles)
+        for (int k = 0; k < (((v['weight'] as num?) ?? 1).round()).clamp(1, 6); k++)
+          (v['type'] as String, [for (final d in v['size'] as List<dynamic>) (d as num).toDouble()]),
+    ];
+    if (deck.isEmpty) deck.addAll([for (final t in kFleetTypes) (t, null)]);
+    final trainDims = level.carriage == null || level.isTokyo
+        ? null
+        : [
+            2.9,
+            (level.carriage!['height'] as num).toDouble(),
+            (level.carriage!['length'] as num).toDouble() * 3 + 1.2,
+          ];
     if (trafficBlocks.isNotEmpty) {
       for (int i = 0; i < 18; i++) {
-        final v = Vehicle(kFleetTypes[(i * 3 + 1) % 5], 0)
+        final t = deck[(i * 7 + 1) % deck.length];
+        final v = Vehicle(t.$1, 0, t.$2)
           ..pooled = true
           ..active = false;
         _carPool.add(v);
@@ -449,7 +521,7 @@ class HeroSim {
     }
     if (trainBlocks.isNotEmpty) {
       for (int i = 0; i < 4; i++) {
-        final v = Vehicle('YamanoteTrain', i.isEven ? -1 : 1)
+        final v = Vehicle(kTrainType, i.isEven ? -1 : 1, trainDims)
           ..pooled = true
           ..active = false
           ..dir = -1;
@@ -507,13 +579,13 @@ class HeroSim {
     if (cb != null && ca <= cb[1] - 110 &&
         (_lastCar == null || !_lastCar!.active || ca - _lastCar!.s >= _carGap)) {
       final lanes = [-1, 0, 1]..shuffle(_poolRng);
-      final n = _poolRng.nextDouble() < 0.5 ? 1 : 2;
+      final n = _poolRng.nextDouble() < 0.35 ? 1 : 2;
       for (int i = 0; i < n; i++) {
         final v = _free(_carPool);
         if (v == null) break;
         v
           ..laneIndex = lanes[i]
-          ..s = ca + i * _poolRng.nextDouble() * 6
+          ..s = ca + i * _poolRng.nextDouble() * 5
           ..speed = 12.5
           ..dir = 1
           ..startS = cb[0]
@@ -525,10 +597,10 @@ class HeroSim {
         _place(v);
         _lastCar = v;
       }
-      _carGap = 24 + _poolRng.nextDouble() * 16;
+      _carGap = 19 + _poolRng.nextDouble() * 9;
     }
     // oncoming trains
-    final ta = s + 260;
+    final ta = s + 230;
     final tb = _blockAt(trainBlocks, ta);
     if (tb != null && ta >= tb[0] + 60 &&
         (_lastTrain == null || !_lastTrain!.active || ta - _lastTrain!.s >= _trainGap)) {
@@ -548,7 +620,7 @@ class HeroSim {
           ..roofVaultCd = 0;
         _place(v);
         _lastTrain = v;
-        _trainGap = 70 + _poolRng.nextDouble() * 60;
+        _trainGap = 52 + _poolRng.nextDouble() * 34;
       }
     }
   }
@@ -634,6 +706,7 @@ class HeroSim {
     final pGrounded = grounded;
     _stepParkour(dt);
     _resolveCollisions(dt, pY, pGrounded);
+    _collectSparks();
     _checkRings();
     _checkNearMiss();
     _checkGates();
@@ -748,7 +821,8 @@ class HeroSim {
     spline.sample(s, _now);
     final d = _now;
     final f = math.max(3.6, d.halfWidth - 1.05);
-    groundY = d.y;
+    _lift = _floorLift(d.y);
+    groundY = d.y + _lift;
 
     // Wall-to-rail transfer arc
     if (activeTransfer >= 0) {
@@ -1012,6 +1086,13 @@ class HeroSim {
       vy = math.min(vy, auto ? -26 : -38);
       slideTimer = kSlideTime;
     }
+    if (grounded && y - groundY > 0.55) {
+      // ran off the end (or side) of a carriage roof
+      grounded = false;
+      vy = 0;
+      jumpCount = 0;
+      timeSinceLand = 0;
+    }
     if (grounded) {
       y = groundY;
       vy = 0;
@@ -1164,6 +1245,125 @@ class HeroSim {
         bonus: loss > 0 ? '-$loss km/h' : '', accent: CalloutAccent.danger);
   }
 
+  // ------------------------------------------- carriages, bars and sparks
+  /// Height of the carriage roof / ramp currently under Pegman (0 = track).
+  double _lift = 0;
+  bool get onRoof => _lift > 0.2;
+
+  double _floorLift(double trackY) {
+    var lift = 0.0;
+    for (final p in platforms) {
+      if (p.start > s) break;
+      if (s > p.s1 || (lateral - p.lateral).abs() > 1.9) continue;
+      final top = p.topAt(s);
+      final slope = p.ramp && s < p.s0 + 1.5 ? p.height / p.rampLength * (s - prevS) : 0.0;
+      if (y >= trackY + top - 0.5 - slope) lift = math.max(lift, top);
+    }
+    return lift;
+  }
+
+  /// True when a carriage occupies [lane] somewhere in [a, b] (above [top]).
+  PlatformRt? _solidIn(int lane, double a, double b) {
+    for (final p in platforms) {
+      if (p.start > b) break;
+      if (p.lane == lane && p.s1 > a) return p;
+    }
+    return null;
+  }
+
+  void _reanchor() {
+    spline.sample(s, _now);
+    x = _now.x + _now.rx * lateral;
+    z = _now.z + _now.rz * lateral;
+  }
+
+  void _resolvePlatforms() {
+    for (final p in platforms) {
+      if (p.start > s) break;
+      if (s > p.s1) continue;
+      final off = lateral - p.lateral;
+      if (off.abs() >= 1.72 || y >= _now.y + p.topAt(s) - 0.55) continue;
+      if (prevS <= p.start + 0.6 || (p.ramp && prevS <= p.s0 && off.abs() < 0.9)) {
+        // Head-on: stopped at the bumper, shoved into the nearest open lane.
+        var pick = p.lane;
+        for (final l in [p.lane - 1, p.lane + 1]) {
+          if (l.abs() <= 1 && _solidIn(l, s - 1, s + 9) == null) {
+            pick = l;
+            break;
+          }
+        }
+        if (pick == p.lane) {
+          // boxed in by the neighbouring sets: thrown up onto the roof
+          y = _now.y + p.height + 0.12;
+          vy = 5.2;
+          grounded = false;
+          jumpCount = 1;
+          slideTimer = 0;
+          move = SimMove.vault;
+        } else {
+          s = p.start - 0.7;
+          laneIndex = pick;
+          lateral += (pick - p.lane).sign * 0.22;
+        }
+        if (invulnTimer <= 0) {
+          _stumble(keepAirborne: !grounded);
+          state.showCallout('CRASH!', accent: CalloutAccent.danger);
+        }
+        speed = math.min(speed, 11);
+      } else {
+        // Sideswipe: bounced back into the lane Pegman came from.
+        final sg = off >= 0 ? 1 : -1;
+        lateral = p.lateral + sg * 1.74;
+        lateralVel = 0;
+        laneIndex = (p.lane + sg).clamp(-1, 1);
+        if (invulnTimer <= 0) _stumble();
+      }
+      _reanchor();
+      return;
+    }
+  }
+
+  void _resolveLowBars() {
+    for (int i = 0; i < lowBars.length; i++) {
+      final b = lowBars[i];
+      if (b.s > s + 2) break;
+      if (barDone[i] || s < b.s - 0.5) continue;
+      if (prevS > b.s + 1.2) {
+        barDone[i] = true;
+        continue;
+      }
+      if ((lateral - b.lateral).abs() > 1.95) continue;
+      final h = y - _now.y;
+      if (h >= b.top - 0.1) continue; // cleared it from a roof or rail
+      barDone[i] = true;
+      if ((move == SimMove.slide || slideTimer > 0) && h < 0.6) {
+        voltage = math.min(15, voltage + 0.5);
+        _award('low_bar', 'LOW BAR', 120);
+        _emit('neonSlideBar');
+      } else if (invulnTimer <= 0) {
+        _stumble(keepAirborne: !grounded);
+      }
+    }
+  }
+
+  void _collectSparks() {
+    while (_sparkFrom < sparks.length && sparks[_sparkFrom][0] < prevS - 6) {
+      _sparkFrom++;
+    }
+    for (int i = _sparkFrom; i < sparks.length; i++) {
+      final p = sparks[i];
+      if (p[0] > s + 1.4) break;
+      if (sparkTaken[i] || p[0] < prevS - 1.4) continue;
+      if ((p[1] - lateral).abs() > 1.45) continue;
+      if ((y + 0.9 - (_now.y + p[2])).abs() > 1.35) continue;
+      sparkTaken[i] = true;
+      sparkCount++;
+      voltage = math.min(15, voltage + 0.06);
+      state.score += 10 * state.combo;
+      _emit('spark', index: i, value: (sparkCount % 8).toDouble());
+    }
+  }
+
   // Simplified version of `_resolveSolidCollisions`.
   void _resolveCollisions(double dt, double prevY, bool prevGrounded) {
     if (activeTransfer >= 0 || finaleFlip || routeComplete) return;
@@ -1201,13 +1401,15 @@ class HeroSim {
       }
     }
     if (onRailOrWall) return;
+    _resolvePlatforms();
+    _resolveLowBars();
     // Street barriers
     for (int i = 0; i < barriers.length; i++) {
       final b = barriers[i];
       final bs = (b['s'] as num).toDouble();
       if ((bs - s).abs() > 1.6) continue;
       final gy = (b['groundY'] as num?)?.toDouble() ?? 0;
-      if ((groundY - gy).abs() > 2.5) continue;
+      if ((_now.y - gy).abs() > 2.5) continue;
       final half = ((b['width'] as num?)?.toDouble() ?? 2.8) * 0.5;
       final bl = (b['lateral'] as num).toDouble();
       if ((lateral - bl).abs() > half + 0.45) continue;
@@ -1276,7 +1478,7 @@ class HeroSim {
           canRoofVault = true;
           t.roofVaultCd = 0;
           if (invulnTimer <= 0) _stumble(keepAirborne: true);
-          state.showCallout('YAMANOTE HIT', accent: CalloutAccent.danger);
+          state.showCallout('TRAIN HIT', accent: CalloutAccent.danger);
         } else {
           state.showCallout('HOOD BOUNCE', accent: CalloutAccent.danger);
         }
@@ -1331,7 +1533,7 @@ class HeroSim {
     for (final t in taxis) {
       if (!t.active || t.nearMissCd > 0 || t.hoodCd > 0 || t.roofVaultCd > 0) continue;
       if ((y - t.y).abs() > t.height + 1.1) continue;
-      if ((t.s - s).abs() > 3.9) continue;
+      if ((t.s - s).abs() > math.max(3.9, t.length * 0.5)) continue;
       final a = (t.lateral - lateral).abs();
       final clear = math.max(0, a - t.width * 0.5 - 0.35);
       if (clear > 2.35) continue;
@@ -1343,9 +1545,9 @@ class HeroSim {
       boostBonus = math.min(5.5, boostBonus + 3.5 * 0.65);
       speed = _clamp(speed + 3.5 * 0.3, 24, 45.8);
       trauma = math.max(trauma, 0.18);
-      final drift = t.type != 'CrownComfortTaxi';
-      final pts = _award('near_miss', drift ? 'TOKYO DRIFT NEAR MISS' : 'NEAR MISS TAXI', 500);
-      _popup(drift ? 'TOKYO DRIFT NEAR MISS' : 'NEAR MISS',
+      final drift = level.isTokyo && !t.isTrain && t.type != 'CrownComfortTaxi';
+      final pts = _award('near_miss', drift ? 'TOKYO DRIFT NEAR MISS' : 'NEAR MISS', 500);
+      _popup(drift ? 'TOKYO DRIFT NEAR MISS' : (t.isTrain ? 'TRAIN NEAR MISS' : 'NEAR MISS'),
           bonus: pts, accent: CalloutAccent.gold);
       _emit('nearMiss', py: y + 0.6, value: speed);
     }
@@ -1420,7 +1622,7 @@ class HeroSim {
       if (dx * dx + dz * dz <= 1444) {
         _bldgSignLit.add(t);
         _corridorSigns++;
-        _award('sign', n['sign'] as String? ?? 'SHIBUYA', 150);
+        _award('sign', n['sign'] as String? ?? level.cityName.toUpperCase(), 150);
         _emit('signIgnite');
         break;
       }
@@ -1451,11 +1653,11 @@ class HeroSim {
     state.combo = math.min(12, state.combo + 1);
     trauma = math.max(trauma, 0.3);
     if (e == 5) {
-      _award('google_tower', 'Google Shibuya Stream', 1500);
+      _award('google_tower', level.finale.name, 1500);
     }
     if (state.googleLettersLit.every((x) => x)) {
       // The HUD shows "GOOGLE IGNITED!" once all six letters are lit.
-      state.showCallout('GOOGLE IGNITED!', accent: CalloutAccent.google);
+      state.showCallout(level.finale.callout, accent: CalloutAccent.google);
     }
   }
 
@@ -1480,7 +1682,7 @@ class HeroSim {
       flipPhase = 0;
       flipStyle = 'none';
       move = SimMove.finaleOrbit;
-      yaw = ((level.meta['googleTower'] as Map<String, dynamic>)['facingYaw'] as num).toDouble();
+      yaw = level.finale.facingYaw;
       voltage = 15;
       trauma = math.max(trauma, 0.36);
       _award('beacon', 'Rooftop Pin', 1000);
@@ -1521,6 +1723,7 @@ class HeroSim {
     // Drift cars lap the exported Scramble drift loop; like the demo they
     // brake (4.2 m/s) when Pegman is just ahead and surge (20 m/s) when he
     // is just behind, so the near-miss passes line up.
+    if (drift.isEmpty) return;
     final loop = _driftLoop;
     final total = loop.length;
     for (final c in drift) {
@@ -1555,6 +1758,8 @@ class HeroSim {
 
   void _syncState(double dt) {
     state.speedKmh = speed * 3.6;
+    state.sparks = sparkCount;
+    state.sparksTotal = sparks.length;
     // engine: decays by 0.12/step when not sprinting (sky drop, < 10 m/s).
     if (routeComplete || state.phase != AppPhase.playing) {
       state.overchargeRatio = 0;
@@ -1621,6 +1826,103 @@ class HeroSim {
   }
 
   // ------------------------------------------------------------- autopilot
+  /// First hazard in [lane] at track level.
+  _Hazard? _hazardIn(int lane) {
+    _Hazard? best;
+    void add(double dist, double closing, int kind) {
+      final t = dist / math.max(4, closing);
+      if (t > 2.2) return;
+      if (best == null || t < best!.ttc) best = (ttc: t, dist: dist, kind: kind);
+    }
+
+    final lat = kLaneW * lane;
+    for (int i = 0; i < barriers.length; i++) {
+      final d = (barriers[i]['s'] as num).toDouble() - s;
+      if (d > 80) break;
+      if (d > 0.4 && ((barriers[i]['lateral'] as num).toDouble() - lat).abs() < 1.9) add(d, speed, 0);
+    }
+    for (final v in lowBars) {
+      final d = v.s - s;
+      if (d > 80) break;
+      if (d > 0.4 && (v.lateral - lat).abs() < 1.9) add(d, speed, 1);
+    }
+    for (final p in platforms) {
+      final d = p.start - s;
+      if (d > 80) break;
+      if (p.lane == lane && !p.ramp && d > 0) add(d, speed, 2);
+    }
+    for (final t in taxis) {
+      if (!t.active || (t.lateral - lat).abs() >= 2.2) continue;
+      final back = t.s + t.length * 0.5 - s;
+      if (back < -1) continue;
+      add(math.max(0.1, t.s - t.length * 0.5 - s), speed - t.dir * t.speed, t.isTrain ? 2 : 3);
+    }
+    return best;
+  }
+
+  /// Picks the safest reachable lane near the desired lateral [want] and
+  /// jumps / slides whatever is left in it.
+  double _botDodge(_BotOut out, double want, bool arch) {
+    final cur = (lateral / kLaneW).round().clamp(-1, 1);
+    final goal = (want / kLaneW).round().clamp(-1, 1);
+    if (onRoof) {
+      // stay on the roof until it ends
+      for (final p in platforms) {
+        if (p.start > s) break;
+        if (s <= p.s1 && p.lane == cur) return kLaneW * cur;
+      }
+    }
+    double cost(int l) {
+      var c = (l - cur).abs() * 7.0 + (l - goal).abs() * 6.0;
+      // the side of a carriage next to us is a wall
+      final step = (l - cur).sign;
+      for (int k = cur; k != l;) {
+        k += step;
+        final p = _solidIn(k, s - 1.5, s + 9);
+        if (p != null && y < _now.y + p.height - 0.5) c += 4000;
+        for (final t in taxis) {
+          if (!t.active || (t.lateral - kLaneW * k).abs() >= 2.2) continue;
+          final ahead = t.s - t.length * 0.5 - s, back = t.s + t.length * 0.5 - s;
+          if (back > -1.5 && ahead < 5) c += 3000;
+        }
+      }
+      final h = _hazardIn(l);
+      if (h != null) {
+        c += switch (h.kind) {
+          2 => 900 / (h.ttc + 0.15),
+          3 => h.ttc < 1.5 ? 260 / (h.ttc + 0.15) : 0,
+          _ => h.ttc < 1.1 ? 14 / (h.ttc + 0.2) : 0,
+        };
+      }
+      return c;
+    }
+
+    var pick = cur;
+    var best = double.infinity;
+    for (final l in [cur, goal, -1, 0, 1]) {
+      final c = cost(l);
+      if (c < best - 1e-6) {
+        best = c;
+        pick = l;
+      }
+    }
+    final h = _hazardIn(cur);
+    if (h != null && !arch) {
+      if ((h.kind == 0 || (h.kind == 3 && pick == cur)) && grounded && h.ttc < 0.34 && slideTimer <= 0.1) {
+        out.jump = true;
+      }
+      if (h.kind == 1) {
+        if (h.ttc < 0.36) {
+          out.jump = false;
+          out.slide = true;
+        } else if (h.ttc < 0.9) {
+          out.jump = false; // no late hop into a bar
+        }
+      }
+    }
+    return kLaneW * pick;
+  }
+
   _BotOut _bot() {
     final out = _BotOut()..targetLateral = lateral;
     final n = s;
@@ -1723,63 +2025,16 @@ class HeroSim {
       out.jump = false;
       out.slide = true;
     }
-    if (!out.jump) {
-      // dodge blocked lanes (barriers / taxis ahead)
-      bool blocked(double lat, double range) {
-        for (final br in barriers) {
-          final d = (br['s'] as num).toDouble() - n;
-          if (d > 0 && d < range && ((br['lateral'] as num).toDouble() - lat).abs() < 2.2) return true;
-        }
-        for (final t in taxis) {
-          if (!t.active || (t.lateral - lat).abs() >= 2.2) continue;
-          final front = t.s - t.length * 0.5 - n, back = t.s + t.length * 0.5 - n;
-          // oncoming trains close at ~40 m/s: look much further ahead
-          final reach = t.dir < 0 ? range + 34 : range;
-          if (back > -2 && front < reach) return true;
-        }
-        return false;
-      }
-
-      bool trainAhead(double lat, double range) {
-        for (final t in taxis) {
-          if (!t.active || !t.isTrain || (t.lateral - lat).abs() >= 2.2) continue;
-          final front = t.s - t.length * 0.5 - n, back = t.s + t.length * 0.5 - n;
-          if (back > -2 && front < range + 34) return true;
-        }
-        return false;
-      }
-
-      final wide = wall != null && b.abs() > 3.9;
-      final r = (b / kLaneW).round().clamp(-1, 1);
-      final lat = wide ? b : kLaneW * r;
-      if (blocked(lat, wide ? 16 : 26)) {
-        double best = -1e9;
-        int pick = r;
-        for (final cand in [-1, 0, 1]) {
-          final o = kLaneW * cand;
-          var score = -(o - b).abs() * 2.4;
-          score += blocked(o, 26) ? 0 : 1000;
-          if (score > best) {
-            best = score;
-            pick = cand;
-          }
-        }
-        b = kLaneW * pick;
-      }
-      final look = _clamp(speed * 0.44, 11, 18);
-      if (blocked(lateral, look) && !trainAhead(lateral, look) && y < groundY + 1.3 &&
-          (portal == null || portalD > 19.5)) {
-        if (grounded) {
-          out.jump = true;
-        } else if (jumpCount == 1 && vy < 0) {
-          out.jump = true;
-        }
-      }
-    }
+    if (activeTransfer >= 0) return out;
+    final wide = wall != null && b.abs() > 3.9;
+    if (!wide) b = _botDodge(out, b, portal != null && portalD <= 19.5);
     out.targetLateral = _clamp(b, -i, i);
     return out;
   }
 }
+
+/// One hazard ahead of the bot: seconds to contact and how to beat it.
+typedef _Hazard = ({double ttc, double dist, int kind}); // 0 jump, 1 slide, 2 solid
 
 class _BotOut {
   bool jump = false, slide = false;

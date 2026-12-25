@@ -47,3 +47,7 @@ app.*.map.json
 # Widget Preview related
 .widget_preview/
 .claude/
+
+# level kit scratch
+__pycache__/
+tools/levelkit/cities/*/.query.txt

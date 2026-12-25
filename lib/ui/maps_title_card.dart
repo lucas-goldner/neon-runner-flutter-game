@@ -2,19 +2,33 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../game/level_data.dart';
 import 'hud_icons.dart';
 import 'ui_tokens.dart';
 
 /// `.maps-title-card` (lower-third start card) + `.osm-attribution-badge`.
 class MapsTitleCard extends StatelessWidget {
-  const MapsTitleCard({super.key, required this.onPlay});
+  const MapsTitleCard({
+    super.key,
+    required this.onPlay,
+    required this.cities,
+    required this.cityId,
+    required this.onCity,
+  });
 
   final VoidCallback onPlay;
+  final List<CityCard> cities;
+  final String cityId;
+  final ValueChanged<String> onCity;
 
   @override
   Widget build(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
     final compact = size.width <= 1180;
+    CityCard? city;
+    for (final c in cities) {
+      if (c.id == cityId) city = c;
+    }
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -64,7 +78,7 @@ class MapsTitleCard extends StatelessWidget {
                               Padding(
                                 padding: const EdgeInsets.only(left: 18),
                                 child: Text(
-                                  'Shibuya → Shinjuku → Google Tokyo',
+                                  city?.subtitle ?? '',
                                   style: Ui.ui(
                                     14,
                                     weight: FontWeight.w500,
@@ -77,6 +91,15 @@ class MapsTitleCard extends StatelessWidget {
                           ),
                           const SizedBox(width: 28),
                           _PlayButton(onTap: onPlay),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          for (final c in cities)
+                            _CityChip(card: c, selected: c.id == cityId, onTap: () => onCity(c.id)),
                         ],
                       ),
                       const SizedBox(height: 14),
@@ -109,6 +132,60 @@ class MapsTitleCard extends StatelessWidget {
           child: const OsmAttributionBadge(),
         ),
       ],
+    );
+  }
+}
+
+/// City picker chip: name, country and route length.
+class _CityChip extends StatefulWidget {
+  const _CityChip({required this.card, required this.selected, required this.onTap});
+  final CityCard card;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  State<_CityChip> createState() => _CityChipState();
+}
+
+class _CityChipState extends State<_CityChip> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = widget.card;
+    final accent = Color(int.parse('FF${c.accent.substring(1)}', radix: 16));
+    final on = widget.selected;
+    return Semantics(
+      button: true,
+      selected: on,
+      label: '${c.name}, ${c.country}',
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hover = true),
+        onExit: (_) => setState(() => _hover = false),
+        child: GestureDetector(
+          onTap: on ? null : widget.onTap,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 140),
+            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
+            decoration: BoxDecoration(
+              color: accent.withValues(alpha: on ? .24 : (_hover ? .14 : .06)),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: accent.withValues(alpha: on ? .95 : (_hover ? .6 : .3)), width: 1.2),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(c.name, style: Ui.ui(14, weight: FontWeight.w700, height: 1.1)),
+                const SizedBox(height: 3),
+                Text('${(c.lengthM / 1000).toStringAsFixed(1)} km',
+                    style: Ui.mono(10.5, weight: FontWeight.w500, color: Ui.textSecondary, height: 1)),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

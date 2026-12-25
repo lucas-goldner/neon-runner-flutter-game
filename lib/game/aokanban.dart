@@ -43,8 +43,13 @@ class AoKanbanFace {
           ..style = PaintingStyle.stroke
           ..strokeWidth = 3
           ..color = green ? const Color(0x66BBF7D0) : const Color(0x6BBAE0FF));
-    final d = ((sign['mainJa'] as String?) ?? '渋谷').trim();
-    final f = ((sign['mainEn'] as String?) ?? 'SHIBUYA').trim().toUpperCase();
+    var d = ((sign['mainJa'] as String?) ?? '渋谷').trim();
+    var f = ((sign['mainEn'] as String?) ?? 'SHIBUYA').trim().toUpperCase();
+    if (d.isEmpty) {
+      // single-language sign (cities outside Japan)
+      d = f;
+      f = '';
+    }
     final p = (sign['routeShield'] as String?)?.trim();
     if (p != null && p.isNotEmpty) shield(r, p, 132, 132, 92);
     final m = p != null && p.isNotEmpty ? 216.0 : 64.0;

@@ -9,6 +9,7 @@ import 'mesh_buf.dart';
 import 'neon_arch.dart';
 import 'osm_city.dart';
 import 'route_spline.dart';
+import 'track_props.dart';
 import 'world_glb.dart';
 import 'world_textures.dart';
 
@@ -103,6 +104,9 @@ class ShibuyaWorld {
   fs.PhysicallyBasedMaterial? beaconMat;
   final List<List<double>> _footprintBoxes = [];
 
+  /// Carriages, low bars, sparks and the data-driven city pieces.
+  late final TrackProps track;
+
   void build() {
     root.add(refRoot);
     _ground();
@@ -116,6 +120,7 @@ class ShibuyaWorld {
     _parkTrees();
     _barriers();
     _distantSkyline();
+    track = TrackProps(this)..build();
     glbWorld = GlbWorld(this, glb)..build();
   }
 
@@ -157,7 +162,12 @@ class ShibuyaWorld {
   final List<fs.Node> dropPin = [];
 
   /// `_isInsideScramblePlaza`: the demo's axis-aligned plaza box.
-  bool inScramblePlaza(double x, double z) => x >= -24 && x <= 38 && z >= -24 && z <= 24;
+  bool inScramblePlaza(double x, double z) =>
+      level.isTokyo && x >= -24 && x <= 38 && z >= -24 && z <= 24;
+
+  /// Google Stream podium area kept free of generated streets (Tokyo only).
+  bool _streamBox(double x, double z) =>
+      level.isTokyo && x > 218 && x < 268 && z > 186 && z < 265;
 
 
   void _ground() {
@@ -168,13 +178,14 @@ class ShibuyaWorld {
     // stay world-anchored (u = (x + 590) / 72) so the world-space puddle map
     // lines up exactly with the original and simply repeats every 1180 m.
     var gx0 = -590.0, gx1 = 590.0, gz0 = -590.0;
-    const gz1 = 590.0;
-    final ext = level.meta['shinjukuExtension'] as Map<String, dynamic>?;
-    if (ext != null) {
-      final bb = ext['bbox'] as Map<String, dynamic>;
+    var gz1 = 590.0;
+    final bb = ((level.meta['shinjukuExtension'] as Map<String, dynamic>?)?['bbox'] ??
+        level.meta['worldBounds']) as Map<String, dynamic>?;
+    if (bb != null) {
       gx0 = math.min(gx0, (bb['minX'] as num).toDouble() - 700);
       gx1 = math.max(gx1, (bb['maxX'] as num).toDouble() + 700);
       gz0 = math.min(gz0, (bb['minZ'] as num).toDouble() - 900);
+      if (!level.isTokyo) gz1 = math.max(gz1, (bb['maxZ'] as num).toDouble() + 900);
     }
     asphalt.quad(w3(gx0, 0, gz0), w3(gx1, 0, gz0), w3(gx1, 0, gz1),
         w3(gx0, 0, gz1), up,
@@ -248,7 +259,7 @@ class ShibuyaWorld {
       final s0 = wps[o], c = wps[o + 1];
       if (s0.y > 0.25 || c.y > 0.25) continue;
       final l = (s0.x + c.x) * 0.5, u = (s0.z + c.z) * 0.5;
-      if (inScramblePlaza(l, u) || (l > 230 && u > 205)) continue;
+      if (inScramblePlaza(l, u) || (level.isTokyo && l > 230 && u > 205)) continue;
       final dx = c.x - s0.x, dz = c.z - s0.z;
       final p = math.sqrt(dx * dx + dz * dz);
       if (p < 0.8) continue;
@@ -621,7 +632,8 @@ class ShibuyaWorld {
         z0 = math.min(z0, q.z);
         z1 = math.max(z1, q.z);
       }
-      if (z1 > -180) continue; // the original Shibuya parks stay as they were
+      // the original Shibuya parks stay as they were
+      if (level.isTokyo && z1 > -180) continue;
       const step = 9.0;
       for (double z = z0; z <= z1; z += step) {
         for (double x = x0; x <= x1; x += step) {
@@ -644,7 +656,7 @@ class ShibuyaWorld {
         material: pbr(hexColor('#2A2420'), roughness: 0.9));
     final cm = fs.InstancedMesh(
         geometry: fs.SphereGeometry(radius: 1, segments: 7, rings: 5),
-        material: pbr(hexColor('#18382E'), roughness: 0.86, emissive: hexColor('#06140F', 0.6)));
+        material: pbr(hexColor((level.theme['tree'] as String?) ?? '#18382E'), roughness: 0.86, emissive: hexColor('#06140F', 0.6)));
     for (final m in trunks) {
       tm.addInstance(m);
     }
@@ -660,6 +672,7 @@ class ShibuyaWorld {
   /// `skyramp` waypoints that climb from Yasukuni-dori onto the Yamanote
   /// viaduct at Shinjuku (the flat deck beyond uses the viaduct bays).
   void _skyRampDeck() {
+    if (!level.isTokyo) return; // cities: TrackProps draws styled decks
     final w = level.waypoints;
     final idx = <int>[
       for (int i = 0; i < w.length; i++)
@@ -838,7 +851,7 @@ class ShibuyaWorld {
           final l = ox / c, u = oz / c;
           for (double t = 3; t < c - 3; t += 11.5) {
             final nx = ix + l * t, nz = iz + u * t;
-            if (inScramblePlaza(nx, nz) || (nx > 218 && nx < 268 && nz > 186 && nz < 265) || routeDist(nx, nz) < 11.5) {
+            if (inScramblePlaza(nx, nz) || _streamBox(nx, nz) || routeDist(nx, nz) < 11.5) {
               continue;
             }
             rect(marks, nx, nz, l, u, 0.22, 3.4, 0.021);
@@ -863,7 +876,7 @@ class ShibuyaWorld {
         for (int k = 0; k < f; k++) {
           final rr = (k + 0.5) * pl;
           final cx = nx + l * rr, cz = nz + u * rr;
-          if (inScramblePlaza(cx, cz) || (cx > 218 && cx < 268 && cz > 186 && cz < 265) || routeDist(cx, cz) < 11.5) {
+          if (inScramblePlaza(cx, cz) || _streamBox(cx, cz) || routeDist(cx, cz) < 11.5) {
             continue;
           }
           final hw = width / 2, hl = (pl + 0.9) / 2;
@@ -945,15 +958,25 @@ class ShibuyaWorld {
     final rnd = mulberry32(14598366 + 77);
 
     final walls = MeshBuf();
+    // Cities centre the ring on their own route and push it past the mapped
+    // blocks; Tokyo keeps the demo's ring around the Scramble.
+    var ox = 0.0, oz = 0.0, r0 = 420.0;
+    if (!level.isTokyo) {
+      final bb = level.meta['worldBounds'] as Map<String, dynamic>;
+      double d(String k) => (bb[k] as num).toDouble();
+      ox = (d('minX') + d('maxX')) / 2;
+      oz = (d('minZ') + d('maxZ')) / 2;
+      r0 = math.sqrt(math.pow(d('maxX') - ox, 2) + math.pow(d('maxZ') - oz, 2)) + 40;
+    }
     for (int e = 0; e < 96; e++) {
       final t = e / 96 * math.pi * 2 + (rnd() - 0.5) * 0.035;
-      final r = 420 + rnd() * 145;
+      final r = r0 + rnd() * 145;
       final a = 18 + rnd() * 28, o = 16 + rnd() * 24;
       final h = 42 + math.pow(rnd(), 1.25) * 185;
-      final cx = math.cos(t) * r, cz = math.sin(t) * r;
+      final cx = ox + math.cos(t) * r, cz = oz + math.sin(t) * r;
       // Inside the Shinjuku extension the real OSM city stands here: keep
       // the ring out of the route corridor (the RNG sequence is unchanged).
-      if (cz < -250 && _routeDistXZ(cx, cz) < 140) continue;
+      if ((!level.isTokyo || cz < -250) && _routeDistXZ(cx, cz) < 140) continue;
       // box rotated by -t about Y (three.js rotateY(-t))
       final ca = math.cos(-t), sa = math.sin(-t);
       XZ c(double lx, double lz) => XZ(cx + lx * ca + lz * sa, cz - lx * sa + lz * ca);

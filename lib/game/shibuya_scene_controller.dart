@@ -14,6 +14,7 @@ import 'ground_bounce.dart';
 import 'pegman_builder.dart';
 import 'pegman_glb.dart';
 import 'pegman_pose.dart';
+import 'prim_model.dart';
 import 'route_spline.dart';
 import 'sound_fx.dart';
 import 'world_builder.dart';
@@ -77,13 +78,32 @@ class ShibuyaSceneController {
   double _time = 0;
   int _lastCalloutId = -1;
 
-  Future<void> initialize() async {
+  /// Title / sky-drop camera anchor (the demo's map centre in Tokyo, the
+  /// start of the route elsewhere).
+  double _tx = 68, _tz = 68;
+
+  /// True once [initialize] has begun (a controller serves one city).
+  bool started = false;
+  bool _disposed = false;
+
+  Future<void> initialize([String cityId = 'tokyo']) async {
+    started = true;
     state.setLoading(0.06, 'Loading Neon Scramble...');
     await fs.Scene.initializeStaticResources();
-    state.setLoading(0.18, 'Loading Shibuya...');
-    level = await ShibuyaLevel.load();
+    level = await ShibuyaLevel.load(cityId);
+    final city = level.isTokyo ? 'Shibuya' : level.cityName;
+    if (!level.isTokyo) {
+      state
+        ..finaleTitle = level.finale.hudTitle
+        ..finaleColors = level.finale.colors;
+    }
+    state.setLoading(0.18, 'Loading $city...');
+    if (!level.isTokyo) {
+      _tx = level.waypoints.first.x;
+      _tz = level.waypoints.first.z;
+    }
     sim = HeroSim(level, state);
-    state.setLoading(0.32, 'Lighting Shibuya night sky...');
+    state.setLoading(0.32, 'Lighting the $city night sky...');
     _configureLighting();
     // cityRimLight: DirectionalLight(#FFB778, .24) from (-55, 28, 78) to
     // the origin (Flutter frame: z mirrored).
@@ -99,9 +119,9 @@ class ShibuyaSceneController {
     int loaded = 0;
     glb = await GlbLibrary.load(
         onProgress: (l) => state.setLoading(0.32 + 0.06 * ++loaded, l));
-    state.setLoading(0.66, 'Preparing Shibuya Crossing...');
+    state.setLoading(0.66, level.isTokyo ? 'Preparing Shibuya Crossing...' : 'Painting $city signs...');
     final tex = await WorldTextures.create(level);
-    state.setLoading(0.74, 'Building Shibuya streets...');
+    state.setLoading(0.74, 'Building $city streets...');
     world = ShibuyaWorld(level, sim.spline, tex, glb);
     await world.buildCity();
     world.build();
@@ -117,17 +137,19 @@ class ShibuyaSceneController {
     // 1.5 m up — (245.5, 30, 256.4) as measured in the demo's scene (the
     // level meta signCenter predates the GLB tower).
     world.refRoot.add(fs.Node(name: 'GoogleBeaconLight')
-      ..position = vm.Vector3(245.5, 30.0, 256.4)
+      ..position = level.isTokyo
+          ? vm.Vector3(245.5, 30.0, 256.4)
+          : vm.Vector3(level.finale.lookX, level.finale.lookY, level.finale.lookZ)
       ..addComponent(fs.PointLightComponent(_beacon)));
-    state.setLoading(0.86, 'Loading Tokyo street fleet...');
+    state.setLoading(0.86, 'Loading the $city fleet...');
     _buildTraffic();
-    _buildTrains();
+    if (level.isTokyo) _buildTrains();
     fx = NeonFx(world.refRoot);
-    state.setLoading(0.95, 'Placing Shibuya Stream...');
+    state.setLoading(0.95, 'Placing ${level.finale.name}...');
     initialized = true;
-    state.setLoading(1.0, 'Shibuya ready');
+    state.setLoading(1.0, '$city ready');
     await Future<void>.delayed(const Duration(milliseconds: 250));
-    state.finishLoading();
+    if (!_disposed) state.finishLoading();
   }
 
   void _configureLighting() {
@@ -195,7 +217,17 @@ class ShibuyaSceneController {
       ..intensity = 0.006;
   }
 
+  final Map<String, PrimModel> _cityVehicles = {};
+
   fs.Node _car(String type) {
+    for (final v in level.vehicles) {
+      if (v['type'] != type) continue;
+      final n = _cityVehicles
+          .putIfAbsent(type, () => PrimModel(v['parts'] as List<dynamic>))
+          .node('Vehicle_$type');
+      world.refRoot.add(n);
+      return n;
+    }
     final t = GlbLibrary.template(glb.fleet, type) ??
         GlbLibrary.template(glb.fleet, 'CrownComfortTaxi')!;
     world.refRoot.add(t);
@@ -230,7 +262,16 @@ class ShibuyaSceneController {
 
   /// Oncoming viaduct obstacle: three cars 15.4 m apart around the centre.
   fs.Node _obstacleTrain() {
-    final g = fs.Node(name: 'ObstacleYamanoteTrain');
+    final g = fs.Node(name: 'ObstacleTrain');
+    final carriage = level.isTokyo ? null : world.track.carriage;
+    if (carriage != null) {
+      final l = (level.carriage!['length'] as num).toDouble() + 0.5;
+      for (final off in [-l, 0.0, l]) {
+        g.add(carriage.node()..localTransform = vm.Matrix4.translation(vm.Vector3(0, 0, off)));
+      }
+      world.refRoot.add(g);
+      return g;
+    }
     for (final off in [-15.4, 0.0, 15.4]) {
       final c = _yamanoteCar();
       if (c == null) break;
@@ -248,7 +289,7 @@ class ShibuyaSceneController {
     for (final c in sim.drift) {
       _driftNodes.add(_car(c.type));
     }
-    _buildParkedCarMeet();
+    if (level.isTokyo) _buildParkedCarMeet();
     // InstFleet_ContactShadows (2.65 x 5.45, opacity .72) and
     // InstFleet_DriftUnderglow (2.75 x 5.25, additive, opacity .58).
     final shadowGeo = NeonFx.rectXZ(2.65, 5.45);
@@ -596,6 +637,7 @@ class ShibuyaSceneController {
         l.material.baseColorFactor = vm.Vector4(c.x, c.y, c.z, lit ? 0.34 : 0.32);
       }
     }
+    world.track.syncSparks(sim, _time);
     final lit = world.glbWorld.updateSigns(sim.s, 1 / 60, _time,
         finale: state.phase == AppPhase.finale,
         reset: state.phase == AppPhase.skyDrop || state.phase == AppPhase.mapsTitle);
@@ -738,6 +780,8 @@ class ShibuyaSceneController {
       heroColor: col,
       heroPower: 1.2 + sim.speed / 15 * 2.2 + oc * 1.4,
       towerPower: _towerPower,
+      towerX: level.isTokyo ? 241.1 : level.finale.x,
+      towerZ: level.isTokyo ? 260.9 : level.finale.z,
       finalePower: state.phase == AppPhase.finale ? 1 : 0,
       time: _time,
     );
@@ -756,7 +800,7 @@ class ShibuyaSceneController {
           _towerPower = 1.95;
         case 'googleLetter':
           if (e.index >= 0 && e.index < 6) _letterFlash[e.index] = 1;
-          const lc = ['#1064FF', '#EE1F19', '#FFB300', '#1064FF', '#16A34A', '#EE1F19'];
+          final lc = level.finale.colors;
           final c = hexColor(lc[e.index.clamp(0, 5)]);
           _beacon
             ..color = vm.Vector3(c.x, c.y, c.z)
@@ -893,6 +937,8 @@ class ShibuyaSceneController {
         a.play('roof_vault');
       case 'carDeflect':
         a.play('car_horn');
+      case 'spark':
+        a.play('letter_${[0, 1, 2, 3, 4, 5, 4, 3][e.value.round() % 8]}', volume: 0.22);
       case 'neonSlide':
         a.play('neon_arch');
       case 'skyDropLand':
@@ -1007,8 +1053,8 @@ class ShibuyaSceneController {
       return;
     }
     if (state.phase == AppPhase.loading || state.phase == AppPhase.mapsTitle) {
-      camPos.setValues(68, 435, 68);
-      camTarget.setValues(68, 0, 68);
+      camPos.setValues(_tx, 435, _tz);
+      camTarget.setValues(_tx, 0, _tz);
       camUp = vm.Vector3(0, 0, -1);
       camFov = 54;
       camRoll = 0;
@@ -1019,8 +1065,7 @@ class ShibuyaSceneController {
     }
     if (state.phase == AppPhase.finale) {
       final r = sim.rooftop;
-      final face = ((level.meta['googleTower'] as Map<String, dynamic>)['facingYaw'] as num)
-          .toDouble();
+      final face = level.finale.facingYaw;
       final a = face + math.sin(t * 0.28) * 0.34;
       final o = 15.5 + math.cos(t * 0.28) * 1.4;
       final yy = r.y + 2.8 + math.sin(t * 0.42) * 0.45;
@@ -1060,14 +1105,13 @@ class ShibuyaSceneController {
     final fly = _sStep(trig - 8, trig + 14, h.s) *
         (1 - _sStep(sim.spline.length - 12, sim.spline.length + 2, h.s));
     if (fly > 0.001) {
-      final sc = (level.meta['googleTower'] as Map<String, dynamic>)['signCenter']
-          as List<dynamic>;
+      final fin = level.finale;
       px += now.rx * (-3.4 * fly) - now.tx * (1.8 * fly);
       py += -0.35 * fly;
       pz += now.rz * (-3.4 * fly) - now.tz * (1.8 * fly);
-      gx = _lerp(gx, (sc[0] as num).toDouble(), 0.5 * fly);
-      gy = _lerp(gy, (sc[1] as num).toDouble() + 3.2, 0.5 * fly);
-      gz = _lerp(gz, (sc[2] as num).toDouble(), 0.5 * fly);
+      gx = _lerp(gx, fin.lookX, 0.5 * fly);
+      gy = _lerp(gy, fin.lookY, 0.5 * fly);
+      gz = _lerp(gz, fin.lookZ, 0.5 * fly);
       fov = _lerp(fov, 68, fly * 0.65);
     }
 
@@ -1076,12 +1120,12 @@ class ShibuyaSceneController {
       double nx, ny, nz, ox, oy, oz, upY = 1, upZ = 0, fv = 60;
       if (w < 0.9) {
         final e = _qs(w / 0.9);
-        nx = _lerp(68, h.x - now.tx * 9.5, e);
+        nx = _lerp(_tx, h.x - now.tx * 9.5, e);
         ny = _lerp(435, 285, e);
-        nz = _lerp(68, h.z - now.tz * 9.5, e);
-        ox = _lerp(68, h.x + now.tx * 12, e);
+        nz = _lerp(_tz, h.z - now.tz * 9.5, e);
+        ox = _lerp(_tx, h.x + now.tx * 12, e);
         oy = _lerp(0, math.max(0, h.y - 45), e);
-        oz = _lerp(68, h.z + now.tz * 12, e);
+        oz = _lerp(_tz, h.z + now.tz * 12, e);
         final p = e, m = e - 1;
         final hh = math.max(1e-4, math.sqrt(p * p + m * m));
         upY = p / hh;
@@ -1125,7 +1169,7 @@ class ShibuyaSceneController {
       // _applyCameraFromSnapshot: ease out of the title camera
       // (50, 515, 114) over the first 30% of the drop.
       final tt = 1 - _sStep(0, 0.3, _clamp(w / 3.5, 0, 1));
-      if (tt > 1e-4) {
+      if (tt > 1e-4 && level.isTokyo) {
         nx += (50 - 68) * tt;
         ny += (515 - 435) * tt;
         nz += 46 * tt;
@@ -1158,6 +1202,15 @@ class ShibuyaSceneController {
 
   (vm.Vector3, vm.Vector3, double) _presetCamera(PhotoPreset p) {
     switch (p) {
+      case PhotoPreset.scramble when !level.isTokyo:
+        // three-quarter view of the starting street
+        final a = sim.spline.sample(30);
+        return (vm.Vector3(a.x + a.rx * 7.5 - a.tx * 16, a.y + 9, a.z + a.rz * 7.5 - a.tz * 16),
+            vm.Vector3(a.x + a.tx * 20, a.y + 3, a.z + a.tz * 20), 54);
+      case PhotoPreset.skyline when !level.isTokyo:
+        final f = level.finale;
+        return (vm.Vector3(f.x + math.sin(f.facingYaw - 0.25) * 34, f.y + 9, f.z + math.cos(f.facingYaw - 0.25) * 34),
+            vm.Vector3(f.lookX, f.y + 6, f.lookZ), 54);
       case PhotoPreset.scramble:
         return (vm.Vector3(-72, 26, 22), vm.Vector3(-10, 4.5, -18), 54);
       case PhotoPreset.skyline:
@@ -1312,7 +1365,10 @@ class ShibuyaSceneController {
     );
   }
 
-  void dispose() {}
+  void dispose() {
+    _disposed = true;
+    scene.removeAll();
+  }
 }
 
 class _Train {

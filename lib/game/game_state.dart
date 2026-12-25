@@ -85,7 +85,8 @@ class StreetSegment {
   final String? shield;
 
   /// Minimap header text, e.g. `渋谷スクランブル · Scramble`.
-  String get headerLabel => '$ja · $miniEn';
+  String get headerLabel =>
+      miniEn.isEmpty || miniEn.toLowerCase() == ja.toLowerCase() ? ja : '$ja · $miniEn';
 }
 
 /// Observable game state shared by the 3D controller and the Flutter HUD.
@@ -96,7 +97,7 @@ class GameState extends ChangeNotifier {
   ParkourMove move = ParkourMove.skyDrop;
 
   double loadingProgress = 0.0;
-  String loadingLabel = 'Loading Shibuya...';
+  String loadingLabel = 'Loading...';
 
   int score = 0;
   double speedKmh = 0.0;
@@ -107,6 +108,9 @@ class GameState extends ChangeNotifier {
 
   /// 0..1 overcharge meter (speed above the cruise target).
   double overchargeRatio = 0.0;
+
+  /// Neon sparks collected this run / placed along the route.
+  int sparks = 0, sparksTotal = 0;
 
   /// Distance along the route spline in meters and the route length.
   double routeS = 0.0;
@@ -130,6 +134,10 @@ class GameState extends ChangeNotifier {
 
   /// Google sign letters (G o o g l e) ignited during the finale.
   final List<bool> googleLettersLit = List<bool>.filled(6, false);
+
+  /// Finale banner title and its six light colours (set per city).
+  String finaleTitle = 'SHIBUYA IGNITED';
+  List<String> finaleColors = const ['#4285F4', '#EA4335', '#FBBC05', '#4285F4', '#34A853', '#EA4335'];
 
   ActionCallout? callout;
   int _nextCalloutId = 1;
@@ -287,7 +295,8 @@ class GameState extends ChangeNotifier {
         .replaceAll(RegExp(r'^TAMAGAWA-DORI R246$', caseSensitive: false), 'TAMAGAWA-DORI')
         .replaceAll(RegExp(r'^MEIJI-DORI AVE$', caseSensitive: false), 'MEIJI-DORI')
         .toUpperCase();
-    streetPill = StreetPill(_nextCalloutId++, seg.ja, en, seg.shield,
+    final same = seg.ja.toUpperCase() == en;
+    streetPill = StreetPill(_nextCalloutId++, seg.ja, same ? '' : en, seg.shield,
         seg.isRail || seg.shield == 'LOOP', elapsed);
   }
 

@@ -21,6 +21,7 @@ class HudOverlay extends StatelessWidget {
     required this.onToggleMute,
     required this.onTogglePhoto,
     required this.onPlayAgain,
+    required this.onCities,
     required this.onPhotoPreset,
   });
 
@@ -29,7 +30,7 @@ class HudOverlay extends StatelessWidget {
   final VoidCallback onToggleAutoPilot;
   final VoidCallback onToggleMute;
   final VoidCallback onTogglePhoto;
-  final VoidCallback onPlayAgain;
+  final VoidCallback onPlayAgain, onCities;
   final ValueChanged<PhotoPreset> onPhotoPreset;
 
   @override
@@ -123,6 +124,7 @@ class HudOverlay extends StatelessWidget {
                   state: state,
                   narrow: narrow,
                   onPlayAgain: onPlayAgain,
+                  onCities: onCities,
                   onPhoto: onTogglePhoto,
                 ),
               ),
@@ -317,6 +319,8 @@ class _TelemetryPill extends StatelessWidget {
                             Shadow(color: Color(0x8CFFF3EC), blurRadius: 3),
                           ]
                         : null),
+                if (state.sparksTotal > 0)
+                  cell('SPARKS', '${state.sparks}', 3.6, color: Ui.semanticGold),
                 cell('COMBO', '${state.combo}x', 3.4,
                     last: true,
                     color: highChain ? Ui.semanticGold : null,
@@ -715,22 +719,18 @@ class _FinaleBanner extends StatelessWidget {
     required this.state,
     required this.narrow,
     required this.onPlayAgain,
+    required this.onCities,
     required this.onPhoto,
   });
 
   final GameState state;
   final bool narrow;
-  final VoidCallback onPlayAgain;
+  final VoidCallback onPlayAgain, onCities;
   final VoidCallback onPhoto;
 
-  static const _dotColors = [
-    Ui.gBlue,
-    Ui.gRed,
-    Ui.gYellow,
-    Ui.gBlue,
-    Ui.gGreen,
-    Ui.gRed,
-  ];
+  List<Color> get _dotColors => [
+        for (final c in state.finaleColors) Color(int.parse('FF${c.substring(1)}', radix: 16)),
+      ];
 
   @override
   Widget build(BuildContext context) {
@@ -753,7 +753,7 @@ class _FinaleBanner extends StatelessWidget {
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text('SHIBUYA IGNITED',
+                  Text(state.finaleTitle,
                       style: Ui.ui(11.5,
                           weight: FontWeight.w600,
                           color: Ui.textSecondary,
@@ -831,6 +831,16 @@ class _FinaleBanner extends StatelessWidget {
             builder: (_, _) => Text('Play Again',
                 style: Ui.ui(btnFont,
                     weight: FontWeight.w700, color: Ui.bgAbyssal, height: 1)),
+          ),
+          const SizedBox(width: 8),
+          _ActionButton(
+            onTap: onCities,
+            height: 36,
+            hPad: btnPad,
+            background: const Color(0x14FFFFFF),
+            hoverBackground: const Color(0x26FFFFFF),
+            builder: (_, _) => Text('Cities',
+                style: Ui.ui(btnFont, weight: FontWeight.w500, color: Ui.textPrimary, height: 1)),
           ),
           const SizedBox(width: 8),
           _ActionButton(
@@ -924,7 +934,7 @@ class _PhotoModeBar extends StatelessWidget {
           const SizedBox(width: 10),
           presetBtn(PhotoPreset.hero, '1', 'Hero'),
           const SizedBox(width: 4),
-          presetBtn(PhotoPreset.scramble, '2', 'Scramble'),
+          presetBtn(PhotoPreset.scramble, '2', 'Street'),
           const SizedBox(width: 4),
           presetBtn(PhotoPreset.skyline, '3', 'Skyline'),
           if (!compact) ...[

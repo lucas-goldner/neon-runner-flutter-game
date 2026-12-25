@@ -162,7 +162,7 @@ class WorldTextures {
         Paint()..style = PaintingStyle.stroke..strokeWidth = 2.5..color = const Color(0x73FFFFFF));
     final chars = text.split('').where((e) => e != ' ').toList();
     final o = 652 / math.max(1, chars.length);
-    final latin = RegExp(r'^[A-Z ]+$').hasMatch(text);
+    final latin = RegExp(r'^[^\u3000-\u9FFF]+$').hasMatch(text);
     final size = latin
         ? (o * 0.84).floorToDouble().clamp(40.0, 82.0)
         : (o * 0.82).floorToDouble().clamp(54.0, 108.0);
@@ -175,8 +175,8 @@ class WorldTextures {
   }
 
   /// Port of `Ng()` wide billboard cell (512 x 256).
-  static Future<fs.Texture2D> wideBillboard(String text, int index) async {
-    final sub = index.isEven ? 'NEON SCRAMBLE' : 'ネオンスクランブル';
+  static Future<fs.Texture2D> wideBillboard(String text, int index, {String? sub}) async {
+    sub ??= index.isEven ? 'NEON SCRAMBLE' : 'ネオンスクランブル';
     final key = 'wide:$text:$sub';
     if (_signCache[key] != null) return _signCache[key]!;
     const w = 512.0, h = 256.0;
@@ -214,7 +214,7 @@ class WorldTextures {
         Paint()..style = PaintingStyle.stroke..strokeWidth = 3..color = const Color(0x6BFFFFFF));
     final chars = text.split('').where((e) => e != ' ').toList();
     final a = 536 / math.max(1, chars.length);
-    final latin = RegExp(r'^[A-Z ]+$').hasMatch(text);
+    final latin = RegExp(r'^[^\u3000-\u9FFF]+$').hasMatch(text);
     final size = latin
         ? (a * 0.84).floorToDouble().clamp(38.0, 86.0)
         : (a * 0.82).floorToDouble().clamp(48.0, 96.0);

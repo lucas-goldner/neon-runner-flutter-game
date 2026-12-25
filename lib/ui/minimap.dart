@@ -99,7 +99,7 @@ class MinimapPill extends StatelessWidget {
 
 /// `${shortJa} · ${miniEn}` plus ` [shield]` like the web demo's header.
 String _header(StreetSegment? s) {
-  if (s == null) return '渋谷スクランブル · Scramble';
+  if (s == null) return '';
   return s.headerLabel;
 }
 
@@ -144,14 +144,14 @@ class _MinimapCanvasState extends State<_MinimapCanvas> {
     final zoom = finale ? .185 : (skyDrop ? .28 + .05 * eased : .33);
     double tx, tz;
     if (finale) {
-      tx = 138;
-      tz = 68;
+      tx = data.isTokyo ? 138 : beacon.x;
+      tz = data.isTokyo ? 68 : beacon.z;
     } else {
       tx = (hx * .62 + 31.16).clamp(-28.0, 225.0);
       tz = (hz + math.cos(heading) * 34).clamp(-145.0, 218.0);
       // North of Miyashita (the Shinjuku extension) the map simply follows
       // the hero; blend over 150 m so the view never jumps.
-      final f = ((-hz - 150) / 150).clamp(0.0, 1.0);
+      final f = data.isTokyo ? ((-hz - 150) / 150).clamp(0.0, 1.0) : 1.0;
       if (f > 0) {
         tx += (hx - tx) * f;
         tz += (hz + math.cos(heading) * 34 - tz) * f;
@@ -208,10 +208,12 @@ class _MinimapData {
       return [for (final l in list) uv(l)];
     }
 
-    roads = uvLines(level.minimap['roads']);
-    rails = uvLines(level.minimap['rails']);
+    if (level.isTokyo) {
+      roads = uvLines(level.minimap['roads']);
+      rails = uvLines(level.minimap['rails']);
+    }
     river = uvLines(level.minimap['river']);
-    if (river.isEmpty) {
+    if (river.isEmpty && level.isTokyo) {
       river = [
         ShibuyaLevel.pts((level.meta['shibuyaRiver'] as Map)['points']),
       ];
@@ -239,8 +241,22 @@ class _MinimapData {
     final pos = fb['pos'] as List<dynamic>;
     finalBeacon = XZ((pos[0] as num).toDouble(), (pos[2] as num).toDouble());
     finalBeaconYaw = (fb['yaw'] as num?)?.toDouble() ?? -1.925;
-    final gt = (level.meta['googleTower'] as Map)['position'] as List<dynamic>;
-    googleTower = XZ((gt[0] as num).toDouble(), (gt[2] as num).toDouble());
+    isTokyo = level.isTokyo;
+    if (isTokyo) {
+      final gt = (level.meta['googleTower'] as Map)['position'] as List<dynamic>;
+      googleTower = XZ((gt[0] as num).toDouble(), (gt[2] as num).toDouble());
+    } else {
+      googleTower = XZ(level.finale.x, level.finale.z);
+      water = [for (final w in level.water) ShibuyaLevel.pts(w)];
+      // city roads and rails live in the overview, in metres
+      final r = level.overview['roads'] as Map<String, dynamic>;
+      roads = [
+        for (final k in ['expressway', 'arterial', 'secondary', 'local', 'pedestrian'])
+          ...ShibuyaLevel.lines(r[k]),
+      ];
+      final t = level.overview['rails'] as Map<String, dynamic>;
+      rails = [...ShibuyaLevel.lines(t['yamanote']), ...ShibuyaLevel.lines(t['tram'])];
+    }
     for (final g in level.route['pinGates'] as List<dynamic>) {
       final p = g['pos'] as List<dynamic>;
       pinGates.add((
@@ -276,7 +292,7 @@ class _MinimapData {
         (level.minimap['landmarks'] as List<dynamic>);
     for (final e in src) {
       final id = (e['id'] ?? e['shortLabel'] ?? e['label']) as String;
-      if (!priority.containsKey(id)) continue;
+      if (level.isTokyo && !priority.containsKey(id)) continue;
       final isGoogle = id == 'lm_google';
       labels.add(_MinimapLabel(
         id,
@@ -287,7 +303,7 @@ class _MinimapData {
         _hex((e['color'] as String?) ?? '#8AB4F8'),
       ));
     }
-    labels.sort((a, b) => priority[a.id]!.compareTo(priority[b.id]!));
+    if (level.isTokyo) labels.sort((a, b) => priority[a.id]!.compareTo(priority[b.id]!));
   }
 
   static final Map<ShibuyaLevel, _MinimapData> _cache = {};
@@ -297,6 +313,8 @@ class _MinimapData {
   late final List<List<XZ>> roads, rails;
   late List<List<XZ>> river;
   final List<List<XZ>> buildings = [];
+  late final bool isTokyo;
+  List<List<XZ>> water = const [];
   List<XZ>? googleHero;
   late final List<List<XZ>> parks;
   late final List<XZ> route;
@@ -394,6 +412,9 @@ class _MinimapPainter extends CustomPainter {
     }
     canvas.drawPath(_lines(data.parks, close: true),
         Paint()..color = const Color(0xFF1B342A));
+    if (data.water.isNotEmpty) {
+      canvas.drawPath(_lines(data.water, close: true), Paint()..color = const Color(0xFF1B3A63));
+    }
     final riverPath = _lines(data.river);
     canvas.drawPath(riverPath, _stroke(const Color(0xFF294D7A), 6));
     canvas.drawPath(riverPath, _stroke(const Color(0xFF1D3A5F), 4.4));

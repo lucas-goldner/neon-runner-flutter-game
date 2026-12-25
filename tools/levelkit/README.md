@@ -1,0 +1,131 @@
+# City level kit
+
+One city = one folder `tools/levelkit/cities/<id>/` holding `city.py`. Running
+it fetches OpenStreetMap (cached as `osm.json.gz`), builds and validates the
+level, writes `assets/data/levels/<id>.json` and renders `preview/*.png`:
+
+```bash
+python3 tools/levelkit/cities/<id>/city.py
+```
+
+It prints a report ending in `OK`, or `ERROR` lines that must be fixed.
+
+## The game
+
+A neon night-time endless-runner set in real streets: the hero drops from the
+sky onto the first leg and runs ~30 m/s along a three-lane track (lanes 3.6 m
+apart, corridor +-6.8 m), dodging, jumping, sliding, grinding rails and
+running along carriage roofs, until a finale at a landmark. World frame:
+x = east, y = up, z = SOUTH, metres, origin = `origin`.
+Obstacles, collectibles, lamps, neon signs, buildings, side streets, parks,
+water, minimap and HUD names are generated. You design the route, landmarks,
+vehicles, look and names.
+
+## `city.py`
+
+```python
+import os, sys
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
+import citylib
+
+CITY = dict(
+    id='rome', name='Rome', country='Italy',
+    subtitle='Start → Middle → Finale', blurb='one punchy sentence',
+    origin=(lat, lon),               # start of the route
+    bbox=(south, west, north, east), # OSM extract, keep it <= ~3.5 x 3.5 km
+    accent='#RRGGBB', palette=[six '#RRGGBB'],
+    legs=[...], finale=dict(...), landmarks=[...],
+    vehicles=[...], carriage=dict(...), signs=[...], road_signs=[...], theme=dict(...),
+    # optional: max_buildings=2000, skyline_min=75 (m), seed=7, skip_buildings=[osm ids],
+    # clear_circles=[((lat, lon), radius_m)], extra_queries=[overpass ql],
+    # default_height=lambda tags, area, u, x, z: metres   (u = stable random 0..1)
+)
+if __name__ == '__main__':
+    citylib.run(CITY, __file__)
+```
+
+### legs: the route, 2200-4200 m in total (aim for 2600-3600)
+
+`dict(name='Via Appia', local='…', via=[(lat, lon), ...], mode='road', prefer=['Via Appia'], height=0, deck='stone_arch', shield='SS7')`
+
+* `mode`: `road` | `path` (roads + footways) | `rail` follow the OSM network
+  between the `via` points (shortest path; ways whose name/ref contains a
+  `prefer` string are strongly favoured); `line` goes straight through the vias
+  (bridges, imagined skyways, plazas).
+* Each leg starts where the previous one ended. Leg 1: street level, >= 90 m.
+* `height` = track height in metres (0 = street). A change ramps over
+  `ramp` metres at the start of the leg (default ~13 m per metre climbed).
+  Elevated track gets a visible structure, `deck`: `concrete`, `steel`
+  (riveted girders and steel columns), `brick_arch`, `stone_arch`, `bridge`
+  (slim deck without piers, for spans over water or inside a landmark bridge).
+* Mix street and elevated legs, use 4-8 legs, and give them real names.
+* Buildings within 9.5 m of the track are dropped automatically.
+* Limits: turn radius >= 18 m, slope <= 17 %, no self-overlap (crossing over
+  needs >= 6.5 m of height difference), corners up to ~90 degrees.
+
+### finale
+
+`dict(name='Colosseum', callout='COLOSSEUM IGNITED!', hud_title='ROMA IGNITED', colors=[6 hex])`
+The route's last point is a rooftop / terrace podium (elevated, 6-22 m). The
+camera then orbits the hero looking FORWARD along the route, so stand the
+finale landmark straight ahead, 15-60 m beyond the last route point.
+
+### landmarks: at least 6, built from primitives
+
+```python
+dict(id='arch', name='Arch of Titus', at=(lat, lon), yaw=30, scale=1.0, parts=[...])
+dict(id='gate', name='Gate', along=(lat, lon), yaw=0, on_deck=False, parts=[...])  # snapped onto the track
+```
+
+* `at`: free-standing. `yaw` in degrees; yaw 0 = local +z faces south, 90 = east.
+* `along`: (lat, lon), or metres along the route (negative = from the end).
+  Snapped to the track and turned with it (local +z = running direction), so
+  the hero runs THROUGH it. Openings must stay clear: nothing within
+  |x| < 6.4 m below 6.8 m above the track. `on_deck=True` puts y=0 at track
+  height; `offset=(lateral, forward)` shifts it. The validator checks this.
+  Widen real openings as far as needed; playability beats scale.
+* `label=False` hides it from the map. OSM buildings inside its bounding box
+  are removed (`keep_buildings=True` to keep them).
+
+Part keys: `shape`, `color` (night-time base colour), optional `emissive` +
+`glow` (0..3, light it up: this is a neon game), `rough`, `metal`, `alpha`
+(< 1 = glass). Local frame: x right, y up, z forward, origin on the ground.
+
+| shape | keys |
+| --- | --- |
+| `box` | `pos` (centre), `size` [w,h,d], `yaw`, `top` (taper factor) |
+| `cylinder` | `pos` (base centre), `r` or `rBottom`+`rTop`, `height`, `seg`, `stretch` [x,z] |
+| `sphere` | `pos` (centre), `r` or `radii`, `half=True` for a dome, `seg`, `rings` |
+| `prism` | `points` [[x,z],...], `y0`, `y1`, `top` (taper) |
+| `gable` | `pos` (base centre), `size` [w,h,d], `yaw`: pitched roof, ridge along z |
+| `arch` | `pos` (base centre), `size` [w,h,d], `opening` [w,h], `yaw`: wall with a round-headed opening through z |
+| `beam` | `from`, `to`, `thick`: bar / cable between two points |
+| `torus` | `pos`, `r`, `tube`, `axis` 'x'/'y'/'z' (axis the ring turns around) |
+
+Any part can add `repeat=dict(n=5, step=[dx,dy,dz])` or
+`around=dict(n=24, r=30, rz=20, center=[x,z], **{'from': 0, 'to': 360})`
+(copies on a circle / ellipse, local +z turned outwards, `pos` relative to the
+rim). Budget: < 60 000 faces in total, `seg` 8-20 is plenty.
+
+### vehicles and carriage
+
+`vehicles`: 3-5 street vehicles that drive ahead of the hero:
+`dict(type='YellowCab', size=[w,h,l], weight=3, parts=[...])`. Origin on the
+ground at the centre, front = +z, w <= 2.6. Cars ~ [1.9,1.5,4.6]; buses up to
+[2.5,4.2,10]. Include wheels, windows, head and tail lights (emissive).
+
+`carriage`: the parked / oncoming long obstacle whose roof the hero runs on:
+`dict(type='UBahn', length=14, height=3.2, parts=[...])`. Flat roof exactly at
+`height` (3.0-3.4), body width 2.6-3.0, length 12-15, origin on the ground at
+the centre, front = +z. Local rolling stock: tram, metro car, bus, ...
+
+### signs, theme
+
+* `signs`: 10-16 short neon texts (<= 14 characters, Latin letters incl.
+  local accents): districts, streets, food, greetings, puns. No real brands,
+  shops, logos or trademarks anywhere, also not on vehicles or landmarks.
+* `road_signs`: 3-6 of `dict(s=metres | at=(lat, lon), title='CENTRO', sub=['↑ Colosseo', '← Tevere'], shield='A1')`
+* `theme`: `dict(deck='stone_arch', facade=dict(tower='#..', mid='#..', low='#..'),
+  window='#RRGGBB', tree='#RRGGBB', sign_spacing=11, ped_rails=True)`. The
+  facade colours tint night-time building walls (mid tones, e.g. `#C9A27E`
+  terracotta, `#A9B8CC` steel), `window` tints the lit windows.

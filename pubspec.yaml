@@ -29,6 +29,7 @@ flutter:
     - shaders/vignette.frag
   assets:
     - assets/data/
+    - assets/data/levels/
     - assets/models/
     - assets/audio/
     - assets/sfx/

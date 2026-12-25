@@ -1,0 +1,359 @@
+"""Shared obstacle generator: dense, always-solvable lane-runner layouts.
+
+`populate()` fills a stretch of route. Difficulty comes from density and
+variety; fairness comes from construction: every row first picks a *solution*
+(a lane plus run / jump / slide, reachable from the previous one) and only
+then blocks the remaining lanes.
+
+Element types written to the level's `route`:
+  streetBarriers  1.15 m high, one lane           -> dodge or jump
+  lowBars         overhead bar, one lane          -> dodge or slide
+  slidePortals    full-width neon arch            -> slide
+  platforms       parked carriages (h ~3.2 m), optional ramp -> dodge, or run
+                  up the ramp and along the roof
+  trafficBlocks   stretch where cars respawn ahead of the runner
+  trainBlocks     stretch with oncoming carriages in the outer lanes
+  grindRails / wallRuns / wallToRailTransfers, pinGates, boostRings
+  sparks          collectibles [s, lateral, height above route] that trace
+                  the solution path
+"""
+import math
+from collections import defaultdict
+
+LANE = 3.6
+KEYS = ('pinGates', 'boostRings', 'streetBarriers', 'lowBars', 'slidePortals', 'platforms',
+        'grindRails', 'wallRuns', 'wallToRailTransfers', 'trafficBlocks', 'trainBlocks', 'sparks')
+
+
+def r2(v):
+    return round(float(v), 2)
+
+
+class Populator:
+    def __init__(self, route, rng, palette, prefix, avoid=(), carriage=None, arch_text=('NEON', 'NeonArch_CrestEN')):
+        self.rt, self.rng, self.pal, self.prefix = route, rng, palette, prefix
+        self.avoid = [tuple(a) for a in avoid]
+        self.out = {k: [] for k in KEYS}
+        self.n = defaultdict(int)
+        self.car_len = float((carriage or {}).get('length', 14.0))
+        self.car_h = float((carriage or {}).get('height', 3.2))
+        self.arch_text = arch_text
+        self.lane = 0  # current solution lane
+
+    # ------------------------------------------------------------ helpers
+    def y(self, s):
+        return float(self.rt.at(s)[0][1])
+
+    def yaw(self, s):
+        return round(self.rt.yaw(s), 3)
+
+    def pt(self, s, lat, dy=0.0):
+        return self.rt.place(s, lat, dy)
+
+    def id(self, kind):
+        self.n[kind] += 1
+        return f'{self.prefix}_{kind}_{self.n[kind]}'
+
+    def col(self):
+        return self.pal[int(self.rng.integers(len(self.pal)))]
+
+    def clear(self, a, b):
+        return all(b < x or a > y for x, y in self.avoid)
+
+    def flat(self, a, b):
+        return abs(self.y(a) - self.y(b)) < 0.06 and abs(self.y((a + b) / 2) - self.y(a)) < 0.06
+
+    def straight(self, a, b, dev=0.34):
+        """Max sagitta of the centreline over [a, b] stays under `dev` m."""
+        p, q = self.rt.at(a)[0], self.rt.at(b)[0]
+        dx, dz = q[0] - p[0], q[2] - p[2]
+        L = math.hypot(dx, dz) + 1e-9
+        for i in range(1, 6):
+            m = self.rt.at(a + (b - a) * i / 6)[0]
+            if abs((m[0] - p[0]) * dz - (m[2] - p[2]) * dx) / L > dev:
+                return False
+        return True
+
+    # ------------------------------------------------------------ elements
+    def barrier(self, s, lane):
+        lat = LANE * lane
+        self.out['streetBarriers'].append({
+            'id': self.id('barrier'), 'index': 0.0, 'type': 'street_barrier', 's': r2(s), 'endS': r2(s),
+            'laneIndex': float(lane), 'lateral': r2(lat), 'groundY': r2(self.y(s)), 'width': 2.8,
+            'height': 1.15, 'depth': 0.9, 'pos': self.pt(s, lat), 'yaw': self.yaw(s), 'avoidLane': 0.0,
+            'avoidLateral': 0.0, 'avoidAction': 'jump', 'speed': 0.0})
+
+    def bar(self, s, lane):
+        lat = LANE * lane
+        self.out['lowBars'].append({
+            'id': self.id('bar'), 's': r2(s), 'laneIndex': float(lane), 'lateral': r2(lat),
+            'groundY': r2(self.y(s)), 'width': 3.3, 'clear': 1.3, 'top': 3.1, 'pos': self.pt(s, lat),
+            'yaw': self.yaw(s)})
+
+    def arch(self, s, label=''):
+        text, crest = self.arch_text
+        c = self.col()
+        self.out['slidePortals'].append({
+            'id': self.id('arch'), 'index': 0.0, 'type': 'slide_portal', 'nodeName': 'NeonSlideArch',
+            'crestNodeName': crest, 'style': 'torii_neon_jp' if crest.endswith('JP') else 'torii_neon_en',
+            's': r2(s), 'endS': r2(s), 'lateral': 0.0, 'groundY': r2(self.y(s)), 'solidArchBottomY': 2.65,
+            'solidArchTopY': 6.45, 'laserBottomY': 1.18, 'laserTopY': 2.5, 'bottomY': 1.48, 'topY': 2.5,
+            'clearUnderHeight': 1.48, 'solidClearUnderHeight': 2.65, 'postHalfSpan': 5.85, 'width': 11.7,
+            'height': 6.45, 'pos': self.pt(s, 0), 'yaw': self.yaw(s), 'crestLabel': text, 'label': text,
+            'accent': c, 'secondaryAccent': self.col(), 'streetLabel': label, 'avoidLateral': 0.0,
+            'avoidAction': 'slide', 'speed': 0.0})
+
+    def platform(self, s, lane, cars, ramp):
+        L = cars * self.car_len
+        self.out['platforms'].append({
+            'id': self.id('carriage'), 's0': r2(s), 's1': r2(s + L), 'laneIndex': float(lane),
+            'lateral': r2(LANE * lane), 'groundY': r2(self.y(s)), 'height': r2(self.car_h), 'cars': int(cars),
+            'carLength': r2(self.car_len), 'ramp': bool(ramp), 'rampLength': 7.0})
+        return s + L
+
+    def gate(self, s, label):
+        y = self.y(s)
+        self.out['pinGates'].append({
+            'id': self.id('pin'), 'index': 0.0, 's': r2(s), 'lateral': 0.0, 'groundY': r2(y),
+            'postHalfSpan': 5.6, 'clearWidth': 10.4, 'clearHeight': 7.87, 'pos': self.pt(s, 0),
+            'yaw': self.yaw(s), 'color': self.col(), 'label': label, 'elevated': y > 0.35})
+
+    def ring(self, s, label, lane=0, high=False):
+        lat, y = LANE * lane, self.y(s)
+        cy = 4.65 if high else 2.65
+        o = {'id': self.id('boost'), 'index': 0.0, 's': r2(s), 'lateral': r2(lat), 'yOffset': cy,
+             'groundY': r2(y), 'bottomY': r2(y + (2.0 if high else 0.0)), 'ringCenterY': r2(y + cy),
+             'elevatedOverTraffic': bool(high), 'radius': 2.4, 'pos': self.pt(s, lat, cy), 'yaw': self.yaw(s),
+             'color': self.col(), 'label': label, 'speedBoostMps': 6.0, 'bonusKv': 2.5, 'bonusPts': 850.0}
+        if high:
+            pl = 5.9 if lane >= 0 else -5.9
+            q = self.pt(s, pl)
+            o.update({'pierLateral': pl, 'pierX': q[0], 'pierZ': q[2]})
+        self.out['boostRings'].append(o)
+
+    def rail(self, s, lane, length, high):
+        """high: 4 m street rail (jump on); otherwise a low rail on the deck."""
+        lat = LANE * lane
+        n = max(6, int(length / 5))
+        pts = []
+        for i in range(n + 1):
+            u = i / n
+            dy = (3.85 + 0.28 * math.sin(math.pi * u)) if high else (0.65 + 0.1 * math.sin(math.pi * u))
+            pts.append(self.pt(s + length * u, lat, dy))
+        pl = (5.9 if lat > 0 else -5.9) if high else lat
+        posts = []
+        m = max(3, int(length / 11))
+        for i in range(m + 1):
+            u = i / m
+            ss = s + length * u
+            q, p = self.pt(ss, lat), self.pt(ss, pl)
+            y = self.y(ss)
+            posts.append({'u': round(u, 3), 'x': p[0], 'yBase': r2(y), 'yTop': r2(pts[int(round(u * n))][1]),
+                          'z': p[2], 'pierLateral': pl, 'railX': q[0], 'railZ': q[2], 'cantilevered': bool(high)})
+        o = {'id': self.id('rail'), 'kind': 'street_rail' if high else 'yamanote_sky_rail',
+             'heroRailLaunch': False, 'ignitesGoogleSign': False, 'startS': r2(s), 'endS': r2(s + length),
+             'lateral': r2(lat), 'laneIndex': float(lane), 'pierLateral': r2(pl), 'points': pts, 'posts': posts}
+        self.out['grindRails'].append(o)
+        return o
+
+    def wall(self, s, side, length, label):
+        """Wall run -> 14 m aerial transfer -> low rail."""
+        off = 5.6
+        pts = [self.pt(s + length * i / 7, side * off, 2.6) for i in range(8)]
+        _, h = self.rt.at(s + length / 2)
+        right = (-h[1], h[0])
+        w = {'id': self.id('wall'), 'startS': r2(s), 'endS': r2(s + length), 'side': float(side),
+             'lateralOffset': off, 'height': 4.6,
+             'normal': [round(-right[0] * side, 3), 0.0, round(-right[1] * side, 3)], 'points': pts}
+        e, land = s + length, s + length + 14
+        ra = self.rail(land, side, 46, False)
+        w['transfersToRailId'] = ra['id']
+        self.out['wallRuns'].append(w)
+        self.out['wallToRailTransfers'].append({
+            'id': self.id('transfer'), 'index': 0.0, 'label': label, 'wallRunId': w['id'], 'railId': ra['id'],
+            'launchS': r2(e), 'landS': r2(land), 'jumpGapM': 14.0, 'side': float(side),
+            'lateralFrom': side * 4.4, 'lateralTo': side * LANE, 'launchPos': self.pt(e, side * 4.4, 2.8),
+            'apexPos': self.pt(e + 7, side * 4.0, 4.4), 'landPos': ra['points'][0], 'bonusKv': 3.5,
+            'speedBoostMps': 5.0, 'bonusPts': 1200.0})
+        return ra['endS']
+
+    def sparks(self, a, b, lane0, lane1=None, dy=0.95, step=3.2):
+        lane1 = lane0 if lane1 is None else lane1
+        n = max(1, int((b - a) / step))
+        for i in range(n + 1):
+            u = i / n
+            e = u * u * (3 - 2 * u)
+            self.out['sparks'].append([r2(a + (b - a) * u), r2(LANE * (lane0 + (lane1 - lane0) * e)), r2(dy)])
+
+    def spark_arc(self, s, lane, span=16.0, apex=2.1, base=0.0):
+        for i in range(6):
+            u = i / 5
+            self.out['sparks'].append([r2(s - span / 2 + span * u), r2(LANE * lane),
+                                       r2(base + 0.95 + apex * 4 * u * (1 - u))])
+
+    # -------------------------------------------------------------- blocks
+    def step_lane(self, gap):
+        """Next solution lane, reachable within `gap` metres."""
+        reach = 1 if gap < 26 else 2
+        opts = [l for l in (-1, 0, 1) if abs(l - self.lane) <= reach]
+        w = [0.55 if l == self.lane else 1.0 for l in opts]
+        t = sum(w)
+        return opts[int(self.rng.choice(len(opts), p=[x / t for x in w]))]
+
+    def row(self, s, gap, hard):
+        """One solvable row across all lanes."""
+        rng = self.rng
+        prev, lane = self.lane, self.step_lane(gap)
+        act = rng.random()
+        jump_ok = self.flat(s - 6, s + 6)
+        action = 'run' if act > 0.24 + 0.3 * hard or not jump_ok else ('jump' if rng.random() < 0.55 else 'slide')
+        self.sparks(s - gap + 7, s - 7, prev, lane)
+        if action == 'jump':
+            self.barrier(s, lane)
+            self.spark_arc(s, lane)
+        elif action == 'slide':
+            self.bar(s, lane)
+        else:
+            self.sparks(s - 2, s + 3, lane)
+        for l in (-1, 0, 1):
+            if l == lane:
+                continue
+            # neighbours are blocked most of the time; more often when hard
+            if rng.random() < 0.62 + 0.3 * hard:
+                (self.barrier if rng.random() < 0.6 or not jump_ok else self.bar)(s, l)
+        self.lane = lane
+        self.n['rows'] += 1
+
+    def gauntlet(self, a, b, hard):
+        s = a
+        while s < b:
+            gap = float(self.rng.uniform(27, 34)) - 8 * hard
+            if self.clear(s - 4, s + 4):
+                if self.rng.random() < 0.09 and self.flat(s - 8, s + 8) and s + 20 < b:
+                    self.arch(s)
+                    self.sparks(s - gap + 6, s + 6, self.lane, dy=0.6)
+                    self.n['rows'] += 1
+                else:
+                    self.row(s, gap, hard)
+            s += gap
+
+    def yard(self, a, b, hard):
+        """Parked carriages: two lanes blocked, ramps lead onto the roofs."""
+        rng = self.rng
+        s = a + 6
+        while s + self.car_len + 12 < b:
+            cars = int(rng.integers(1, 4))
+            while cars > 1 and s + cars * self.car_len + 12 > b:
+                cars -= 1
+            L = cars * self.car_len
+            if not (self.clear(s - 6, s + L + 6) and self.flat(s, s + L) and
+                    self.straight(s, s + min(L, 2 * self.car_len))):
+                self.row(s, 24, hard)
+                s += 24
+                continue
+            free = self.step_lane(24)
+            others = [l for l in (-1, 0, 1) if l != free]
+            ramp_lane = others[int(rng.integers(2))]
+            both = rng.random() < 0.55 + 0.35 * hard
+            for l in others:
+                if l == ramp_lane or both:
+                    off = 0.0 if l == ramp_lane else float(rng.uniform(0, 6))
+                    n = cars if l == ramp_lane else max(1, cars - int(rng.integers(0, 2)))
+                    self.platform(s + off, l, n, ramp=(l == ramp_lane))
+            # roof line of sparks rewards taking the ramp
+            self.sparks(s + 7, s + L - 1, ramp_lane, dy=self.car_h + 0.95, step=2.8)
+            self.sparks(s - 16, s - 3, self.lane, free)
+            self.lane = free
+            # the open lane still asks for a jump / slide alongside long sets
+            q = s + 15
+            while q < s + L - 5:
+                if rng.random() < 0.55 + 0.35 * hard:
+                    if rng.random() < 0.6:
+                        self.barrier(q, free)
+                        self.spark_arc(q, free)
+                    else:
+                        self.bar(q, free)
+                q += float(rng.uniform(19, 25))
+            self.n['rows'] += 1
+            s += L + float(rng.uniform(17, 23))
+
+    def block(self, kind, a, b, name, hard):
+        self.gate(a + 5, name)
+        if self.clear(a + 18, a + 26):
+            self.ring(a + 22, f'{name} OVERDRIVE', lane=self.lane)
+        body, end = a + 44, b - 10
+        if kind == 'traffic':
+            self.out['trafficBlocks'].append([r2(a + 30), r2(b)])
+        elif kind == 'trains':
+            self.out['trainBlocks'].append([r2(a + 30), r2(b)])
+            s = body
+            while s < end:  # centre lane keeps the runner jumping and sliding
+                if self.clear(s - 4, s + 4) and self.rng.random() < 0.7:
+                    (self.barrier if self.rng.random() < 0.6 else self.bar)(s, 0)
+                    self.sparks(s - 14, s - 6, 0)
+                s += float(self.rng.uniform(26, 36))
+            self.lane = 0
+        elif kind == 'yard':
+            self.yard(body, end, hard)
+        elif kind == 'slide':
+            s, k = body, 0
+            while s < end:
+                if self.clear(s - 8, s + 8) and self.flat(s - 8, s + 8) and k % 3 == 0:
+                    self.arch(s)
+                    self.sparks(s - 12, s + 6, self.lane, dy=0.6)
+                    self.n['rows'] += 1
+                elif self.clear(s - 4, s + 4):
+                    self.row(s, 24, hard)
+                s += 25 - 3 * hard
+                k += 1
+        elif kind == 'rail':
+            lane = 1 if self.rng.random() < 0.5 else -1
+            high = self.y(a) < 0.35
+            L = 46.0 if high else 70.0
+            if self.clear(body, body + L + 10):
+                ra = self.rail(body + 6, lane, L, high)
+                s = ra['startS'] + 12
+                while s < ra['endS'] - 4:
+                    for l in (-1, 0, 1):
+                        if l != lane:
+                            (self.barrier if self.rng.random() < 0.6 else self.bar)(s, l)
+                    self.n['rows'] += 1
+                    s += 19
+                self.lane = lane
+                self.gauntlet(ra['endS'] + 26, end, hard)
+            else:
+                self.gauntlet(body, end, hard)
+        elif kind == 'combo':
+            side = 1 if self.rng.random() < 0.5 else -1
+            if self.clear(body, body + 130):
+                e = self.wall(body + 4, side, 44, f'{name} AERIAL TRANSFER')
+                self.lane = side
+                self.gauntlet(e + 26, end, hard)
+            else:
+                self.gauntlet(body, end, hard)
+        else:
+            self.gauntlet(body, end, hard)
+
+    def layout(self, a, b, kinds, name_at, hard0=0.0, hard1=1.0):
+        s, k = a, 0
+        while s + 110 < b:
+            kind = kinds[k % len(kinds)]
+            L = float(self.rng.uniform(210, 240) if kind in ('rail', 'combo', 'yard') else self.rng.uniform(165, 205))
+            e = min(b, s + L)
+            if b - e < 110:
+                e = b
+            hard = hard0 + (hard1 - hard0) * ((s - a) / max(1.0, b - a))
+            if e - s < 190 and kind in ('rail', 'combo'):
+                kind = 'gauntlet'
+            if kind in ('traffic', 'trains') and not self.clear(s, e):
+                kind = 'gauntlet'
+            self.block(kind, s, e, name_at(s + 20), hard)
+            s, k = e, k + 1
+
+    def report(self):
+        o = self.out
+        return ', '.join(f'{len(o[k])} {k}' for k in KEYS if o[k]) + f' | {self.n["rows"]} rows'
+
+
+STREET_MIX = ['gauntlet', 'yard', 'traffic', 'rail', 'slide', 'yard', 'gauntlet', 'traffic', 'combo']
+DECK_MIX = ['gauntlet', 'trains', 'yard', 'rail', 'trains', 'slide', 'combo', 'yard']

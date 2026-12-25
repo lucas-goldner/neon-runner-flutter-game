@@ -305,6 +305,7 @@ class OsmCity {
         }
       }
     }
+    if (!level.isTokyo) fillers.clear(); // real buildings only
     for (final o in fillers) {
       final cx = o[0], cz = o[1], w = o[2], dd = o[3], h = o[4];
       final s = w * 0.5, c = dd * 0.5;
@@ -343,9 +344,12 @@ class OsmCity {
       // ignore: avoid_print
       print('BOUNDS ${bounds.map((b) => b.map((v) => v.toStringAsFixed(1)).join(',')).join(';')}');
     }
-    add(towers, mat(tw, '#9AB4DC', '#A8CEFF', 0.78, 0.3), 'OsmSkyscrapers230m');
-    add(mids, mat(cm, '#90A8CC', '#CFE2FF', 0.66, 0.22), 'OsmCommercialMidrise');
-    add(lows, mat(lo, '#8EA2C2', '#FFE0B2', 0.58, 0.14), 'OsmShibuyaBlocks');
+    // City themes tint walls (`facade`) and lit windows (`window`).
+    final fac = level.theme['facade'] as Map<String, dynamic>? ?? const {};
+    final win = level.theme['window'] as String?;
+    add(towers, mat(tw, (fac['tower'] as String?) ?? '#9AB4DC', win ?? '#A8CEFF', 0.78, 0.3), 'OsmSkyscrapers230m');
+    add(mids, mat(cm, (fac['mid'] as String?) ?? '#90A8CC', win ?? '#CFE2FF', 0.66, 0.22), 'OsmCommercialMidrise');
+    add(lows, mat(lo, (fac['low'] as String?) ?? '#8EA2C2', win ?? '#FFE0B2', 0.58, 0.14), 'OsmShibuyaBlocks');
     add(crowns, pbr(hexColor('#243045'), roughness: 0.72, metallic: 0.3, emissive: hexColor('#0C1220')),
         'OsmRooftopCrowns');
     if (beacons.isNotEmpty) {

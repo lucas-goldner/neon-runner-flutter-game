@@ -8,9 +8,10 @@ import 'ui_tokens.dart';
 /// `.loading-screen`: radial neon glow behind a glass card with the
 /// NEON SCRAMBLE wordmark, gradient progress bar, label and percentage.
 class LoadingScreen extends StatelessWidget {
-  const LoadingScreen({super.key, required this.state});
+  const LoadingScreen({super.key, required this.state, this.subtitle = ''});
 
   final GameState state;
+  final String subtitle;
 
   @override
   Widget build(BuildContext context) {
@@ -67,7 +68,7 @@ class LoadingScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: 10),
                     Text(
-                      'Shibuya → Shinjuku → Google Tokyo',
+                      subtitle,
                       style: Ui.ui(
                         14,
                         weight: FontWeight.w500,
