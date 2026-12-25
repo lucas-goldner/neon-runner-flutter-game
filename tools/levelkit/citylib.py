@@ -496,6 +496,17 @@ def world_faces(lm):
             for p, f in expand(lm['parts'])]
 
 
+def edge_cloud(faces, step=0.9):
+    """Points along the edges of polygons, for clearance checks."""
+    out = [np.zeros((0, 3))]
+    for f in faces:
+        v = np.array(f, float)
+        for a, b in zip(v, np.roll(v, -1, axis=0)):
+            n = int(min(400, np.linalg.norm(b - a) / step)) + 1
+            out.append(a + (b - a) * (np.arange(n) / n)[:, None])
+    return np.concatenate(out)
+
+
 # ------------------------------------------------------------------- preview
 def hexrgb(h):
     h = h.lstrip('#')
@@ -745,12 +756,21 @@ def build(city, city_dir):
         pop.layout(a, b, mixes, lambda s, label=label: label, (a / length), (b / length))
     ob.polish(pop, 70.0, end)
     wall_fix.separate(buildings)
-    # cars that dash across start 9 m from the centre line: no walls there
+    # cars that dash across start 9 m from the centre line, and a swinging
+    # weight hangs from a gantry 10 m high: neither may cut through a wall
     corners = np.array([p for b in buildings for p in b['footprint']] or [[1e6, 1e6]], float)
+    cloud = edge_cloud([f for l in lms for _, f in lm_faces[l['id']]])
 
     def allow(kind, s):
-        if kind != 'cross':
+        if kind not in ('cross', 'swing'):
             return True
+        p, h = rt.at(s)
+        d = cloud - np.array(p)
+        fwd, side = d[:, 0] * h[0] + d[:, 2] * h[1], np.abs(d[:, 0] * h[1] - d[:, 2] * h[0])
+        if kind == 'swing':
+            return not ((np.abs(fwd) < 1.2) & (side < 7.6) & (d[:, 1] > 0.4) & (d[:, 1] < 10.6)).any()
+        if ((np.abs(fwd) < 2.2) & (side > 6.4) & (side < 11.5) & (d[:, 1] > 0.15) & (d[:, 1] < 2.4)).any():
+            return False
         return all(np.hypot(corners[:, 0] - q[0], corners[:, 1] - q[2]).min() > 5.5
                    for q in (rt.place(s, -10.5, 0), rt.place(s, 10.5, 0)))
 
