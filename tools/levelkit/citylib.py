@@ -935,7 +935,17 @@ def build(city, city_dir):
            'tertiary': 'local', 'unclassified': 'local', 'residential': 'local', 'pedestrian': 'pedestrian',
            'living_street': 'pedestrian'}
     width = {'motorway': 15, 'trunk': 15, 'primary': 13.5, 'secondary': 11, 'tertiary': 9}
-    stations, parks, water = [], [], []
+    stations, parks, water, seen_water = [], [], [], []
+
+    def add_water(q):
+        """All wound the same way, and none twice: two copies would cancel out on the maps."""
+        x, z = np.array(q, float).T
+        area = float(np.dot(x, np.roll(z, -1)) - np.dot(z, np.roll(x, -1))) / 2
+        key = (x.min(), x.max(), z.min(), z.max())
+        if any(np.abs(np.subtract(key, k)).max() < 3 and abs(abs(area) - a) < 0.03 * a for k, a in seen_water):
+            return
+        seen_water.append((key, abs(area)))
+        water.append(q if area > 0 else q[::-1])
     for e in osm:
         t = e.get('tags', {})
         if e['type'] == 'node':
@@ -953,7 +963,7 @@ def build(city, city_dir):
             for ring in rings_of(e):
                 pts = clip_rect([proj.g(p) for p in ring], *bnd)
                 if len(pts) > 2 and abs(area2(pts)) / 2 > 400:
-                    water.append([[r1(x), r1(z)] for x, z in simplify(pts, 2.0)])
+                    add_water([[r1(x), r1(z)] for x, z in simplify(pts, 2.0)])
             continue
         if e['type'] != 'way':
             continue

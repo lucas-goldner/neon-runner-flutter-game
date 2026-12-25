@@ -52,5 +52,59 @@
   "blurb": "Race the Corso, leap onto a neon aqueduct and ride the triumph over the Forum to the Colosseum.",
   "accent": "#FFB02E",
   "lengthM": 2990
+ },
+ {
+  "id": "paris",
+  "name": "Paris",
+  "country": "France",
+  "subtitle": "Arc de Triomphe → Tour Eiffel → Trocadéro",
+  "blurb": "Loop the Eiffel Tower at blue hour: under her arches, over the Seine by metro viaduct, then face to face.",
+  "accent": "#FFB4C6",
+  "lengthM": 3910
+ },
+ {
+  "id": "istanbul",
+  "name": "Istanbul",
+  "country": "Türkiye",
+  "subtitle": "Galata Kulesi → Kapalıçarşı → Ayasofya",
+  "blurb": "Swing round the Galata Tower, race the ferries over the Golden Horn and burst through two bazaars to Hagia Sophia.",
+  "accent": "#19D3C5",
+  "lengthM": 3445
+ },
+ {
+  "id": "cairo",
+  "name": "Cairo",
+  "country": "Egypt",
+  "subtitle": "Nazlet El-Semman → Abu El-Hol → Akhet",
+  "blurb": "Sprint over the brick roofs of Giza, past the Sphinx and up a pharaoh's causeway into the sunset between the pyramids.",
+  "accent": "#18E6CB",
+  "lengthM": 3352
+ },
+ {
+  "id": "hong_kong",
+  "name": "Hong Kong",
+  "country": "China",
+  "subtitle": "Mong Kok → Temple Street → Victoria Harbour",
+  "blurb": "Neon in every puddle: from the night markets through a dragon to the harbour.",
+  "accent": "#FF2E9A",
+  "lengthM": 3446
+ },
+ {
+  "id": "singapore",
+  "name": "Singapore",
+  "country": "Singapore",
+  "subtitle": "Telok Ayer → Marina Bay → Supertree Grove",
+  "blurb": "From lantern-lit shophouses through a glowing double helix, under a ship in the sky and up among the supertrees.",
+  "accent": "#19F0A0",
+  "lengthM": 3378
+ },
+ {
+  "id": "sydney",
+  "name": "Sydney",
+  "country": "Australia",
+  "subtitle": "Milsons Point → Harbour Bridge → Opera House",
+  "blurb": "Out through a laughing face, up over the harbour under a thousand tonnes of neon steel, and down to the glowing sails.",
+  "accent": "#2BE4FF",
+  "lengthM": 3148
  }
 ]

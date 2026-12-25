@@ -23,8 +23,14 @@ Pick a city on the title map (or open one directly with `?city=rome` on the web)
 | London (4.2 km) | Big Ben → London Eye → Tower Bridge |
 | Berlin (3.5 km) | Brandenburger Tor → Museumsinsel → Alexanderplatz |
 | Rome (3.0 km) | Porta del Popolo → Via Sacra → Colosseo |
+| Paris (3.9 km) | Arc de Triomphe → Tour Eiffel → Trocadéro |
+| Istanbul (3.4 km) | Galata Kulesi → Kapalıçarşı → Ayasofya |
+| Cairo (3.4 km) | Nazlet El-Semman → Abu El-Hol → Akhet |
+| Hong Kong (3.4 km) | Mong Kok → Temple Street → Victoria Harbour |
+| Singapore (3.4 km) | Telok Ayer → Marina Bay → Supertree Grove |
+| Sydney (3.1 km) | Milsons Point → Harbour Bridge → Opera House |
 
-![Tokyo, São Paulo, New York, London, Berlin and Rome in the game](docs/compare/cities_in_game.jpg)
+![Tokyo, São Paulo, New York, London, Berlin, Rome, Paris, Istanbul, Cairo, Hong Kong, Singapore and Sydney in the game](docs/compare/cities_in_game.jpg)
 
 Each city is a small Python file plus an OpenStreetMap extract in `tools/levelkit/cities/`; see `tools/levelkit/README.md` to change one or add your own.
 
@@ -70,7 +76,7 @@ Some obstacles move (`lib/game/movers.dart`, drawn by `lib/game/hazard_props.dar
 
 Each keeps its own rhythm, but the rhythm is timed so that the way through is open when you arrive, at any speed. `flutter test test/movers_test.dart` checks that.
 
-Every level has 52 to 64 obstacles per kilometre.
+Every level has 53 to 74 obstacles per kilometre, and about a quarter of them move.
 
 `flutter test test/playtest_test.dart` plays every level without rendering, once on Auto-Pilot and once without any input, and checks that both can finish. `CITY=rome` limits it to one level. `flutter test test/layout_test.dart` checks that the menu and in-game buttons fit from small phones to desktop.
 
