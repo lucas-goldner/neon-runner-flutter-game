@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
@@ -57,6 +59,7 @@ class _NeonScrambleGameScreenState extends State<NeonScrambleGameScreen>
     _controller = ShibuyaSceneController(state: _state, soundFx: _soundFx);
     _openCity(_q['city'] ?? 'tokyo');
     _ticker = createTicker(_onTick)..start();
+    if (_stops.isNotEmpty) HardwareKeyboard.instance.addHandler(_onStopKey);
   }
 
   List<CityCard> _cities = const [];
@@ -156,7 +159,7 @@ class _NeonScrambleGameScreenState extends State<NeonScrambleGameScreen>
       _stopped = true;
       debugPrint('stopped: frame=$_runFrames s=${_controller.sim.s.toStringAsFixed(1)}');
     }
-    final stopAt = double.tryParse(_q['stopat'] ?? '');
+    final stopAt = double.tryParse(_q['stopat'] ?? '') ?? _nextStop;
     if (stopAt != null && _seekDone && _controller.sim.s >= stopAt) {
       _stopped = true;
       final c = _controller;
@@ -165,6 +168,24 @@ class _NeonScrambleGameScreenState extends State<NeonScrambleGameScreen>
           'cam=(${c.camPos.x.toStringAsFixed(2)},${c.camPos.y.toStringAsFixed(2)},${c.camPos.z.toStringAsFixed(2)}) '
           'tgt=(${c.camTarget.x.toStringAsFixed(2)},${c.camTarget.y.toStringAsFixed(2)},${c.camTarget.z.toStringAsFixed(2)}) fov=${c.camFov.toStringAsFixed(1)}');
     }
+  }
+
+  /// `&stops=<m>,<m>,...`: like `stopat`, several times in one run. Each stop
+  /// holds the frame until N is pressed, then the run skips to the next one.
+  late final List<double> _stops = [
+    for (final v in (_q['stops'] ?? '').split(','))
+      if (double.tryParse(v) != null) double.parse(v),
+  ];
+  double? get _nextStop => _stops.isEmpty ? null : _stops.first;
+
+  bool _onStopKey(KeyEvent e) {
+    if (e is! KeyDownEvent || e.logicalKey != LogicalKeyboardKey.keyN || !_stopped || _stops.length < 2) return false;
+    _stops.removeAt(0);
+    for (int i = 0; i < 60000 && _controller.sim.s < _stops.first - 8 && _state.phase == AppPhase.playing; i++) {
+      _controller.tick(1 / 60);
+    }
+    _stopped = false;
+    return true;
   }
 
   void _debugHooks() {
@@ -220,7 +241,7 @@ class _NeonScrambleGameScreenState extends State<NeonScrambleGameScreen>
       _stopAfterNext = true;
       debugPrint('ffframes: $ff s=${_controller.sim.s.toStringAsFixed(1)} phase=${_state.phase.name}');
     }
-    final seekm = double.tryParse(_q['seekm'] ?? '');
+    final seekm = double.tryParse(_q['seekm'] ?? '') ?? (_nextStop == null ? null : math.max(1.0, _nextStop! - 8));
     if (seekm != null && !_seekDone && _state.phase == AppPhase.skyDrop) {
       for (int i = 0; i < 600 && _state.phase == AppPhase.skyDrop; i++) {
         _controller.tick(1 / 60);
@@ -259,6 +280,7 @@ class _NeonScrambleGameScreenState extends State<NeonScrambleGameScreen>
 
   @override
   void dispose() {
+    HardwareKeyboard.instance.removeHandler(_onStopKey);
     _ticker.dispose();
     _focusNode.dispose();
     _controller.dispose();

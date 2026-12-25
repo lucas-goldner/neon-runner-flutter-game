@@ -61,6 +61,12 @@ Run play(ShibuyaLevel level, {required bool bot, double maxT = 700}) {
   return r;
 }
 
+int _lanes(Map<String, dynamic> mover) => switch (mover['kind']) {
+      'roll' => 1,
+      'drop' || 'swing' || 'piston' || 'cross' => 2,
+      _ => 3,
+    };
+
 void main() {
   _levels().forEach((id, path) {
     test('play $id', () {
@@ -73,12 +79,16 @@ void main() {
         for (final e in r['lowBars'] as List? ?? const []) (e['s'] as num).toDouble(),
         for (final e in r['slidePortals'] as List) (e['s'] as num).toDouble(),
         for (final e in r['platforms'] as List? ?? const []) (e['s0'] as num).toDouble(),
+        // counted per blocked lane, like the rows they stand in for
+        for (final e in r['movers'] as List? ?? const [])
+          for (int i = 0; i < _lanes(e as Map<String, dynamic>); i++) (e['s'] as num).toDouble(),
       ]..sort();
       final km = level.routeLength / 1000;
       stdout.writeln(jsonEncode({
         'level': id,
         'length': level.routeLength.round(),
         'obstaclesPerKm': (ev.length / km).round(),
+        'moving': (r['movers'] as List? ?? const []).length,
         'sparks': (r['sparks'] as List? ?? const []).length,
         'bot': {'done': auto.done, 'sec': auto.time.round(), 'hits': auto.stumbles, 'sparks': auto.sparks, 'roofs': auto.roofs},
         'idle': {'done': idle.done, 'sec': idle.time.round(), 'hits': idle.stumbles, 's': idle.s.round()},

@@ -28,7 +28,7 @@ class HazardProps {
   static const amber = '#FFB01F', pink = '#FF2E8A', red = '#FF3B30', green = '#2BE38B';
 
   final MeshBuf _steel = MeshBuf(), _amber = MeshBuf(), _red = MeshBuf(), _pit = MeshBuf()..useColors = true;
-  final MeshBuf _hazard = MeshBuf();
+  final MeshBuf _hazard = MeshBuf(), _haze = MeshBuf()..useColors = true;
   final List<void Function(double time, double dt)> _sync = [];
   final List<bool Function()> _near = [];
 
@@ -66,6 +66,9 @@ class HazardProps {
     add(_hazard, pbr(hexColor('#E0901A'), emissive: hexColor(amber, 0.35), roughness: 0.5), 'HazardPaint');
     add(_amber, _amberGlow, 'HazardAmber');
     add(_red, _redGlow, 'HazardRed');
+    if (!_haze.isEmpty) {
+      world.refRoot.add(fs.Node(name: 'HazardPitGlow', mesh: fs.Mesh(_haze.build(), world.shaders.haze)));
+    }
     if (!_pit.isEmpty) {
       world.mirrorRef.add(fs.Node(name: 'HazardPits', mesh: fs.Mesh(_pit.build(), world.shaders.pit)));
     }
@@ -388,6 +391,18 @@ class HazardProps {
     for (int i = 0; i < 12; i++) {
       final x = -half + (i + 0.25) * 2 * half / 12, w = half / 12;
       _amber.quad(_at(a, x, 0.05, -0.75), _at(a, x + w, 0.05, -0.75), _at(a, x + w + 0.3, 0.05, -0.12), _at(a, x + 0.3, 0.05, -0.12), up);
+    }
+    // light and heat rising out of it
+    final hot = hexColor('#FF7A1C');
+    for (final (at, h) in [(0.35, 1.3), (0.7, 2.0), (0.98, 2.8)]) {
+      final o = world.spline.sample(m.s + m.length * at);
+      final n = _v(-o.tx, 0, -o.tz), base = _haze.vertexCount;
+      for (final (lat, y) in [(-half, 0.0), (half, 0.0), (half, h), (-half, h)]) {
+        _haze.vertex(_at(o, lat, 0.04 + y), n, lat, y / h, hot);
+      }
+      _haze
+        ..tri(base, base + 1, base + 2)
+        ..tri(base, base + 2, base + 3);
     }
     for (final o in [a, b]) {
       _steel.box(_at(o, 0, 0.05), _v(2 * half + 0.3, 0.12, 0.16), o.yaw);

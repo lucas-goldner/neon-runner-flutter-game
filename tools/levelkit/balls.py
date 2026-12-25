@@ -141,14 +141,21 @@ def _berliner():
 
 
 def _disco_ball():
-    parts = [{'shape': 'sphere', 'pos': [0, 0, 0], 'r': 1.4, 'color': '#C8D4E8', 'emissive': '#8FA8D8', 'glow': 0.35,
+    parts = [{'shape': 'sphere', 'pos': [0, 0, 0], 'r': 1.34, 'color': '#39435E', 'emissive': '#5A6CA0', 'glow': 0.25,
               'metal': 0.8, 'rough': 0.2, 'seg': 24, 'rings': 14},
-             {'shape': 'cylinder', 'pos': [0, 1.34, 0], 'r': 0.28, 'height': 0.24, 'color': '#2A3346', 'metal': 0.7}]
-    cols = ['#FF3D9A', '#35E0FF', '#FFE14A', '#8C5BFF', '#FFFFFF', '#4DFF9C']
-    for i, d in enumerate(_fib(56)):
-        parts.append({'shape': 'sphere', 'pos': _on(d, 1.3), 'r': 0.17, 'color': cols[i % 6], 'emissive': cols[i % 6],
-                      'glow': 1.7, 'seg': 4, 'rings': 4})
-    return dict(name='DISCO BALL', radius=1.45, parts=parts)
+             {'shape': 'cylinder', 'pos': [0, 1.3, 0], 'r': 0.28, 'height': 0.24, 'color': '#2A3346', 'metal': 0.7}]
+    cols = ['#EAF2FF', '#FF3D9A', '#BFD4FF', '#35E0FF', '#FFFFFF', '#8C5BFF', '#FFE14A']
+    for j in range(9):  # mirror tiles, ring by ring
+        t = math.radians(-72 + 18 * j)
+        r, y = 1.33 * math.cos(t), 1.33 * math.sin(t)
+        n = max(3, round(2 * math.pi * r / 0.40 / 3))
+        for k in range(3):
+            c = cols[(j * 2 + k * 3) % 7]
+            a0 = 360 / (3 * n) * k + j * 7
+            parts.append({'shape': 'box', 'pos': [0, round(y, 3), 0], 'size': [0.3, 0.33, 0.1], 'color': c,
+                          'emissive': c, 'glow': 1.0 if k == 0 else 1.5,
+                          'around': {'n': n, 'r': round(r, 3), 'from': round(a0, 1), 'to': round(a0 + 360, 1)}})
+    return dict(name='DISCO BALL', radius=1.4, parts=parts)
 
 
 def _column_drum():

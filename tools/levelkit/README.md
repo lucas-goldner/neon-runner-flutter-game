@@ -138,6 +138,12 @@ the centre, front = +z. Local rolling stock: tram, metro car, bus, ...
   the hero dodges it (<= 16 characters), 5-60 parts, strong readable colours
   with some `emissive` so it stands out at night from 80 m.
 
+Where these and the other moving obstacles stand is decided by
+`obstacles.animate()`: it turns about every third plain row of barriers into a
+swinging or rolling thing, a laser gate, a drone drop, a trench, a row of
+pistons or a crossing car (`route.movers`). The lane the sparks run in stays
+the way through. Cars only cross where both sides of the street are open.
+
 ### signs, theme
 
 * `signs`: 10-16 short neon texts (<= 14 characters, Latin letters incl.
