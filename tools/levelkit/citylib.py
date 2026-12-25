@@ -587,6 +587,8 @@ def build(city, city_dir):
         osm = merge(osm, fetch(city_dir, 'osm_relations', relation_query(city['bbox'])))
     rng = np.random.default_rng(city.get('seed', 7))
     theme = city['theme']
+    # most cities are masonry below the towers; override per city
+    theme.setdefault('facade_style', {'low': 'classic', 'mid': 'classic', 'tower': 'modern'})
     pal = city['palette']
     errors, warns = [], []
 

@@ -574,7 +574,7 @@ class GlbWorld {
   void _slideArches() {
     int k = 0;
     for (final r in level.route['slidePortals'] as List<dynamic>) {
-      final rig = NeonArchRig.build(lib.props, ref, r as Map<String, dynamic>, k++);
+      final rig = NeonArchRig.build(lib.props, ref, r as Map<String, dynamic>, k++, crest: world.tex.archCrest);
       if (rig != null) world.archRigs.add(rig);
     }
   }

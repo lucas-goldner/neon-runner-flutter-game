@@ -76,35 +76,74 @@ def loop(a, b, n):
             for u in (a + (b - a) * i / n for i in range(n + 1))]
 
 
+def h_default(tags, area, u, x, z):
+    """Untagged buildings: office blocks downtown, warehouses in Brooklyn."""
+    if x > 1400:
+        return 20 + u * 18 if area > 1500 else (13 + u * 12 if area > 300 else 9 + u * 6)
+    return 55 + u * 60 if area > 1500 else (26 + u * 34 if area > 300 else 14 + u * 14)
+
+
+def height_of(t, area, wid, x, z):          # same rules as the kit
+    for k, f, o in (('height', 1, 0), ('building:height', 1, 0), ('building:levels', 3.4, 1.5)):
+        try:
+            v = float(str(t[k]).replace('m', '').split(';')[0].strip()) * f + o
+            if v > 2:
+                return v
+        except (KeyError, ValueError):
+            pass
+    return h_default(t, area, ((int(wid) * 2654435761) % 1000) / 1000.0, x, z)
+
+
+def centred(prefer, a, b):
+    """OSM centreline of a street from a to b, nudged to run midway between
+    the real facades, so that the canyon walls stay up on both sides."""
+    pts = citylib.trace_leg(OSM, PROJ, dict(via=line(a, b), mode='road', prefer=[prefer]))
+    pts = bl.resample(pts, 10.0)
+    x0, x1, z0, z1 = pts[:, 0].min() - 40, pts[:, 0].max() + 40, pts[:, 1].min() - 40, pts[:, 1].max() + 40
+    segs = []
+    for e in OSM:
+        if 'building' in e.get('tags', {}):
+            for ring in citylib.rings_of(e):
+                p = [PROJ.g(q) for q in ring]
+                if abs(citylib.area2(p)) / 2 > 150:
+                    segs += [(*q, *r) for q, r in zip(p, p[1:]) if x0 < q[0] < x1 and z0 < q[1] < z1]
+    grid = bl.Grid([[s[:2], s[2:]] for s in segs], 40)
+    off = []
+    for i, p in enumerate(pts):
+        d = pts[min(len(pts) - 1, i + 1)] - pts[max(0, i - 1)]
+        d = d / math.hypot(*d)
+        off.append(max((min(12.5, grid.dist(p[0] - d[1] * o, p[1] + d[0] * o, 14)) - .12 * abs(o), o, -d[1], d[0]) for o in (k / 2 for k in range(-11, 12))))
+    o = bl.smooth(bl.np.array([[q[1], 0] for q in off]), 3.0, keep_ends=1)[:, 0]
+    return [W(p[0] + q[2] * v, p[1] + q[3] * v) for p, q, v in zip(pts, off, o)]
+
+
 def line(*pts):
     return [W(*p) for p in pts]
 
 
 DOWN = 35.0      # the descent starts this far after the Brooklyn tower
-MID = loop(0, .45, 6)
 LEGS = [
-    dict(name='Broadway', local='Canyon of Heroes', via=line((4, -23), (400, -645)), mode='road', prefer=['Broadway'], shield='BWAY',
+    dict(name='Broadway', local='Wall Street', via=centred('Broadway', (4, -23), (400, -645)), mode='line', shield='BWAY',
          mix=['slide', 'traffic', 'yard']),
-    dict(name='Broadway El', local='City Hall Park', via=line((400, -645), (599, -954)), mode='road', prefer=['Broadway'],
+    dict(name='Broadway El', local='City Hall', via=centred('Broadway', (400, -645), (599, -954)), mode='line',
          height=8, deck='steel', shield='EL', mix=['slide', 'trains']),
-    dict(name='Chambers Street', local='Municipal Arch', via=line((599, -954), (724, -877), (794, -837), (826, -818.5), (876, -789)),
+    dict(name='Chambers St', local='The Arch', via=line((599, -954), (724, -877), (794, -837), (826, -818.5), (876, -789)),
          mode='line', height=8, deck='steel', shield='EL', mix=['slide']),
-    dict(name='Bridge Approach', local='Park Row', via=line((876, -789), (922, -662), bridge(-SIDE1 - 62, LANE_OFF), bridge(-SIDE1, LANE_OFF)),
+    dict(name='Bridge Ramp', local='Park Row', via=line((876, -789), (922, -662), bridge(-SIDE1 - 62, LANE_OFF), bridge(-SIDE1, LANE_OFF)),
          mode='line', height=DECK, ramp=262, deck='stone_arch', shield='BKLN', mix=['slide']),
-    dict(name='Brooklyn Bridge', local='East River', via=line(bridge(-SIDE1, LANE_OFF), bridge(SPAN + DOWN, LANE_OFF)),
+    dict(name='Brooklyn Bridge', local='River', via=line(bridge(-SIDE1, LANE_OFF), bridge(SPAN + DOWN, LANE_OFF)),
          mode='line', height=DECK, deck='bridge', shield='BKLN',
          mix=['rail', 'slide', 'combo', 'yard']),
-    dict(name='Brooklyn Side Span', local='Old Fulton Street', via=line(bridge(SPAN + DOWN, LANE_OFF), bridge(SPAN + SIDE2, LANE_OFF)),
+    dict(name='Brooklyn Side', local='Fulton', via=line(bridge(SPAN + DOWN, LANE_OFF), bridge(SPAN + SIDE2, LANE_OFF)),
          mode='line', height=6.5, ramp=272, deck='bridge', shield='BKLN', mix=['slide']),
-    dict(name='DUMBO Loop', local='Prospect Street', via=line(bridge(SPAN + SIDE2, LANE_OFF), A, *MID[1:]),
-         mode='line', height=6.5, deck='brick_arch', mix=['slide']),
-    dict(name='Washington Street', local='DUMBO', via=line(*loop(.45, 1, 7), (2002, 442), (2004, 387), (2005.5, 352)),
-         mode='line', height=0, ramp=90, mix=['slide']),
-    dict(name='Water Street Rooftop', local='Manhattan Bridge', via=line((2005.5, 352), (2010, 267), (2011.3, 246)),
-         mode='line', height=8, ramp=98, deck='steel'),
+    dict(name='DUMBO Loop', local='Prospect', via=line(bridge(SPAN + SIDE2, LANE_OFF), A, *loop(0, 1, 13)[1:]),
+         mode='line', height=0, ramp=92, deck='brick_arch', mix=['slide']),
+    # one long launch ramp between the warehouses, up to a rooftop that looks over the park trees
+    dict(name='Washington St', local='DUMBO', via=line((WASH_X, 482), (2002, 442), (2004, 387), (2005.5, 352), (2010, 267), (2011.3, 246)),
+         mode='line', height=20, ramp=226, deck='steel', mix=['slide', 'gauntlet']),
 ]
-THEME = dict(deck='steel', facade=dict(tower='#9FB2C9', mid='#C2A07C', low='#A9604A'), window='#FFD59A', tree='#3F7A55',
-             sign_spacing=10.5, ped_rails=True)
+THEME = dict(deck='steel', facade=dict(tower='#9FB2C9', mid='#D9A273', low='#C9654A'), window='#FFCB85', tree='#3F7A55',
+             sign_spacing=6.5, ped_rails=True)
 
 WPS, RNG = citylib.build_route(dict(legs=LEGS, theme=THEME), OSM, PROJ)
 RT = bl.Route(WPS)
@@ -135,13 +174,6 @@ def edge_dist(p, poly):
     return min(bl.seg_dist(*p, *a, *b) for a, b in zip(poly, poly[1:] + poly[:1]))
 
 
-def bh(t):
-    try:
-        return float(str(t.get('height', '')).replace('m', '').split(';')[0])
-    except ValueError:
-        return 0.0
-
-
 GRID = bl.Grid([[(w['x'], w['z']) for w in WPS]], 40)
 HOUSES = []        # (id, polygon, height, distance to the route)
 SKIP = {317352033, 317352708, 1255353996, 1255363983,                       # bridge towers (rebuilt as landmarks)
@@ -154,19 +186,21 @@ for e in OSM:
     for ring in citylib.rings_of(e):
         poly = [PROJ.g(p) for p in ring][:-1]
         c = (sum(p[0] for p in poly) / len(poly), sum(p[1] for p in poly) / len(poly))
+        area = abs(citylib.area2(poly)) / 2
+        bh = height_of(t, area, e['id'], *c)
         # anything standing where the wide Brooklyn Bridge deck passes
         for q in poly + [c]:
             u = (q[0] - T1[0]) * U[0] + (q[1] - T1[1]) * U[1]
             v = (q[0] - T1[0]) * R[0] + (q[1] - T1[1]) * R[1]
-            if -SIDE1 - 10 < u < SPAN + SIDE2 + 20 and abs(v) < 20 and bh(t) > 0.55 * deck_y(u) - 2:
+            if -SIDE1 - 10 < u < SPAN + SIDE2 + 20 and abs(v) < 20 and bh > 0.55 * deck_y(u) - 2:
                 SKIP.add(e['id'])
-        d = GRID.dist(*c, 130)
-        if e['id'] not in SKIP and d < 125 and bh(t) > 0:
-            HOUSES.append((e['id'], poly, bh(t), min(GRID.dist(*p, 130) for p in poly)))
+        d = min(GRID.dist(*p, 130) for p in poly)
+        if e['id'] not in SKIP and 9.5 <= d < 125 and area >= 45:        # what the kit will keep
+            HOUSES.append((e['id'], poly, bh, d))
 
 
 # ----------------------------------------------------------- street dressing
-def water_towers(n=48):
+def water_towers(n=28):
     """Tanks on real roofs, set back 4 m from the edge that faces the track."""
     rng = random.Random(11)
     P, put = [], []
@@ -187,13 +221,13 @@ def water_towers(n=48):
         if not best or best[0] < 15.5 or any(math.dist(best[1], q) < 24 for q in put):
             continue
         put.append(best[1])
-        P += ny.water_tower(best[1][0], h, best[1][1], rng.uniform(1.8, 2.7), rng.uniform(3.8, 5.0), rng.choice(['#FF9A4A', '#FF9A4A', '#4FC3FF', '#FF5FA2']))
+        P += ny.water_tower(best[1][0], h, best[1][1], rng.uniform(1.8, 2.7), rng.uniform(3.8, 5.0), rng.choice(['#FF9A4A', '#FF8A3A', '#FFB060']))
         if len(put) >= n:
             break
     return P
 
 
-def fire_escapes(n=52):
+def fire_escapes(n=32):
     P, put = [], []
     pal = CITY_PALETTE
     for bid, poly, h, d in sorted(HOUSES, key=lambda b: b[3]):
@@ -230,13 +264,13 @@ def fire_escapes(n=52):
 def sidewalks():
     """Steam chimneys, subway stairs with green globes, hot dog carts."""
     P = []
-    for s, lat in ((118, 7.9), (246, -7.9), (374, 7.9), (505, -7.9), (640, 7.9), (LEN - 205, 7.8), (LEN - 160, -7.8)):
+    for s, lat in ((118, 7.9), (246, -7.9), (374, 7.9), (505, -7.9), (640, 7.9), (3036, 7.9), (3150, 7.9)):
         if deck_y(s - _s0) < .1:
             P += ny.steam_stack(*at(s, lat))
     for s, lat in ((88, -8.4), (205, 8.4), (330, -8.4), (455, 8.4), (592, -8.4)):
         h = RT.at(s)[1]
         P += ny.subway_entrance(lambda u, v, s=s, lat=lat: at(s, lat + u, v), round(deg(*h), 1))
-    for s, lat in ((160, 8.2), (300, -8.2), (430, -8.2), (560, 8.2), (LEN - 185, -8.2)):
+    for s, lat in ((160, 8.2), (300, -8.2), (430, -8.2), (560, 8.2)):
         h = RT.at(s)[1]
         P += ny.hot_dog_cart(lambda u, v, s=s, lat=lat: at(s, lat + u, v), round(deg(*h), 1))
     return P
@@ -266,7 +300,7 @@ def canyon():
                              .12, c, **ny.lit(c, .9)))
         s += 44
         k += 1
-    for _ in range(230):        # confetti hanging in the night air
+    for _ in range(140):        # confetti hanging in the night air
         s = rng.uniform(40, 640)
         lat = rng.uniform(-10.5, 10.5)
         x, z = at(s, lat)
@@ -284,6 +318,80 @@ def canyon():
     return P
 
 
+def street_walls(s0, s1, reach=25):
+    """Facades that really face the track between s0 and s1 (nothing in the
+    way): dicts with wall ends a, b, outward normal, height, s, side, gap."""
+    near = [(poly, h) for _, poly, h, d in HOUSES if d < reach + 5]
+    out = []
+    for poly, h in near:
+        for a, b in zip(poly, poly[1:] + poly[:1]):
+            L = math.dist(a, b)
+            if L < 6 or h < 9:
+                continue
+            m = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
+            if GRID.dist(*m, 40) > reach:
+                continue
+            nx, nz = (b[1] - a[1]) / L, -(b[0] - a[0]) / L
+            if inside((m[0] + nx * .5, m[1] + nz * .5), poly):
+                nx, nz = -nx, -nz
+            s = RT.project(*m, max(0, s0 - 60), min(LEN, s1 + 60))
+            p, hd = RT.at(s)
+            v = (p[0] - m[0], p[2] - m[1])
+            gap = math.hypot(*v)
+            if not s0 <= s <= s1 or not 9.4 < gap < reach or (v[0] * nx + v[1] * nz) / gap < .88:
+                continue
+            if any(inside((m[0] + v[0] * k / 8, m[1] + v[1] * k / 8), q) for q, _ in near for k in range(1, 7)):
+                continue
+            out.append(dict(a=a, b=b, m=m, L=L, n=(nx, nz), h=h, s=s, gap=gap, y=float(p[1]), side=1 if v[0] * -hd[1] + v[1] * hd[0] < 0 else -1))
+    return sorted(out, key=lambda w: w['s'])
+
+
+def canyon_of_light():
+    """Neon frontage: shop windows, fascia tubes, corner tubes, roof lines and
+    vertical marquees on the real facades of Broadway and DUMBO."""
+    rng = random.Random(33)
+    P = []
+    shop = ['#FF9A33', '#FF8E2E', '#E8327A', '#FFA13A', '#1C9BE0', '#FF9A33', '#FFB04A', '#1FB884']
+    walls = street_walls(6, 1120) + street_walls(2990, LEN - 6)
+    for i, w in enumerate(walls):
+        (ax, az), L, (nx, nz) = w['a'], w['L'], w['n']
+        t = ((w['b'][0] - ax) / L, (w['b'][1] - az) / L)
+        yaw = round(math.degrees(math.atan2(nx, nz)), 1)
+        col, y = CITY_PALETTE[i % 6], w['y']
+
+        def q(u, o, yy):
+            return ax + t[0] * u + nx * o, yy, az + t[1] * u + nz * o
+        if y < 5:            # street level: a run of glowing shop windows
+            n = max(1, int((L - .8) // 5.2))
+            st = L / n
+            c = rng.choice(shop)
+            P += [ny.beam(q(.3, .34, yy), q(L - .3, .34, yy), th, '#0E131D') for yy, th in ((.3, .6), (2.45, .16))]      # plinth, transom
+            P.append(ny.box(q(st / 2, .16, 1.95), (st * .82, 2.9, .25), c, yaw=yaw, **ny.lit(c, round(rng.uniform(.4, .65), 2)),
+                            **(ny.rep(n, t[0] * st, 0, t[1] * st) if n > 1 else {})))
+        base = 4.4 if y < 5 else y + 2.2
+        if L > 7:
+            P.append(ny.beam(q(.4, .3, base), q(L - .4, .3, base), .15, col, **ny.lit(col, 2.0)))
+        top = min(w['h'] - .6, y + 52)
+        if L > 10 and top > base + 8:
+            P.append(ny.beam(q(.35, .3, base + .8), q(.35, .3, top), .17, col, **ny.lit(col, 1.7)))
+            c2 = CITY_PALETTE[(i + 2) % 6]
+            P.append(ny.beam(q(.35, .3, top), q(L - .35, .3, top), .2, c2, **ny.lit(c2, 1.7)))
+    spots = [(112, 1, 'BROADWAY'), (170, -1, 'JAZZ'), (315, 1, 'HOTEL'), (372, -1, 'DINER'), (438, 1, 'PIZZA'), (505, -1, 'BAGELS'), (575, 1, 'DELI'),
+             (650, -1, 'BLUES'), (1005, -1, 'HOTEL'), (3300, 1, 'DUMBO')]
+    for i, (s, side, text) in enumerate(spots):
+        c = [w for w in walls if w['side'] == side and w['L'] > 7 and abs(w['s'] - s) < 45 + w['L'] / 2 and w['h'] > w['y'] + 14]
+        if not c:
+            print('no wall for marquee', text, file=sys.stderr)
+            continue
+        w = min(c, key=lambda w: abs(w['s'] - s) - w['L'] / 2)
+        s = min(max(s, w['s'] - w['L'] / 2 + 3), w['s'] + w['L'] / 2 - 3)
+        lat = side * (w['gap'] - 1.75)
+        h = RT.at(s)[1]
+        P += ny.marquee(lambda u, s=s, lat=lat: at(s, lat + u), round(deg(-h[0], -h[1]), 1), w['y'] + 7.4, text,
+                        CITY_PALETTE[(i * 2 + 1) % 6], CITY_PALETTE[(i * 2 + 4) % 6])
+    return P
+
+
 CITY_PALETTE = ['#FFC629', '#FF3D81', '#27D3FF', '#FF7A1A', '#39FF9C', '#8C5BFF']
 rng = random.Random(5)
 # Manhattan Bridge: towers from OSM; local +z towards Manhattan
@@ -292,7 +400,7 @@ MLEN = math.dist(MB, MM)
 MYAW = deg((MM[0] - MB[0]) / MLEN, (MM[1] - MB[1]) / MLEN)
 BYAW = deg(*U)
 # Midtown seen through the arch of the bridge, as from Washington Street in
-# reality: true bearing of the photo spot, forced perspective (0.215 scale).
+# reality: true bearing of the photo spot, forced perspective.
 CAM = (2009.5, 262.0)
 _d = math.dist(CAM, MB)
 SPIRE = (CAM[0] + (MB[0] - CAM[0]) / _d * 830, CAM[1] + (MB[1] - CAM[1]) / _d * 830)
@@ -316,12 +424,13 @@ LANDMARKS = [
     dict(id='ball_court', name='Ball Court', label=False, at=W(C[0] - 4, C[1] - 4), yaw=20, parts=ny.ball_court()),
     dict(id='mb_spans', name='Manhattan Bridge deck', label=False, at=W(*MB), yaw=MYAW, keep_buildings=True,
          parts=ny.mb_spans(math.dist(MB, MA) - 20, MLEN)),
-    dict(id='mb_tower_far', name='Manhattan Bridge west tower', label=False, at=W(*MM), yaw=MYAW, keep_buildings=True, parts=ny.mb_tower()),
+    dict(id='mb_tower_far', name='Manhattan Bridge west tower', label=False, at=W(*MM), yaw=MYAW, keep_buildings=True, parts=ny.mb_tower((0,))),
     dict(id='mb_anchorage', name='Anchorage Arch', label=False, at=W(*MA), yaw=MYAW, parts=ny.mb_anchorage()),
     dict(id='downtown_spire', name='Downtown Spire', label=False, at=W(18, -823), yaw=30, parts=ny.downtown_spire()),
-    dict(id='midtown_spire', name='Midtown Spire', label=False, at=W(*SPIRE), yaw=-29, scale=0.215, parts=ny.midtown_spire()),
+    dict(id='midtown_spire', name='Midtown Spire', label=False, at=W(*SPIRE), yaw=-29, scale=0.165, parts=ny.midtown_spire(1.5)),
     # world-frame dressing: standing at the origin, parts carry level coordinates
     dict(id='canyon', name='Ticker Tape', label=False, at=ORIGIN, keep_buildings=True, parts=canyon()),
+    dict(id='frontage', name='Canyon of light', label=False, at=ORIGIN, keep_buildings=True, parts=canyon_of_light()),
     dict(id='sidewalks', name='Sidewalks', label=False, at=ORIGIN, keep_buildings=True, parts=sidewalks()),
     dict(id='water_towers', name='Water towers', label=False, at=ORIGIN, keep_buildings=True, parts=water_towers()),
     dict(id='fire_escapes', name='Fire escapes', label=False, at=ORIGIN, keep_buildings=True, parts=fire_escapes()),
@@ -353,9 +462,9 @@ CITY = dict(
         dict(s=150, title='WALL STREET', sub=['→ Exchange', '← Trinity'], shield='BWAY'),
         dict(s=400, title='CITY HALL', sub=['↑ Brooklyn Br', '→ Fulton St'], shield='BWAY'),
         dict(s=620, title='BROOKLYN BR', sub=['↑ Take the El', '← Tribeca'], shield='EL'),
-        dict(s=LEN - 190, title='BROOKLYN', sub=['How sweet it is!', '↑ Waterfront'], shield='BKLN'),
+        dict(s=3062, title='BROOKLYN', sub=['How sweet it is!', '↑ Waterfront'], shield='BKLN'),
     ],
-    theme=THEME, skip_buildings=sorted(SKIP), skyline_min=78, max_buildings=1400, seed=59,
+    theme=THEME, skip_buildings=sorted(SKIP), skyline_min=78, default_height=h_default, max_buildings=1400, seed=59,
 )
 
 if __name__ == '__main__':

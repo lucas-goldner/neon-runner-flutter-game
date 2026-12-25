@@ -25,6 +25,8 @@ TERRA, BRONZE, DARK = '#B5654A', '#5F8F7C', '#2A2430'
 GOLD, AMBER, EMBER, CORAL = '#FFC54A', '#FFA62B', '#FF7A2E', '#FF4F64'
 PINK, CYAN, VIOLET = '#FF3D9A', '#35E4FF', '#9B6BFF'
 VERDE, BIANCO, ROSSO = '#1FE07A', '#FFF6E6', '#FF2F45'
+BANDIERA = ('#00C24E', '#FFF1DC', '#FF1426')  # tricolour for big lit areas
+FORNICI = ('#FF9A12', '#FF5A0C', '#FF1E4E')  # the three Colosseum storeys
 FLOOD, COOL = '#FFB765', '#C9D8FF'
 LIT = '#FFD58A'
 
@@ -346,7 +348,7 @@ def luminarie(n, step):
         o.append(row(beam(a, b, .16, c, c, 2.2), n, [0, 0, step]))
     for i in range(1, 12):
         c = (ROSSO, BIANCO, VERDE)[min(2, i // 4)]
-        o.append(row(ball(pts[i][0], pts[i][1] - .45 - .35 * (i % 2), 0, .26, c, c, 2.4, seg=5, rings=3), n, [0, 0, step]))
+        o.append(row(box(round(pts[i][0], 2), round(pts[i][1] - .75 - .35 * (i % 2), 2), 0, .36, .5, .36, c, c, 2.2, top=.55, yaw=45), n, [0, 0, step]))
     return [dict(p, pos=[p['pos'][0], p['pos'][1], -(n - 1) * step / 2]) if 'pos' in p else
             dict(p, **{k: [p[k][0], p[k][1], -(n - 1) * step / 2] for k in ('from', 'to')}) for p in o]
 
@@ -366,8 +368,8 @@ def vittoriano():
               box(s * 20, 21, -3, 3.4, 3, 3.4, W, **f(.5)), ball(s * 20, 24.6, -3, [1.1, 2.0, 1.1], EMBER, EMBER, 2.8, seg=7, rings=5),
               row(box(s * 34, 10.4, .2, 3.4, 6.4, .5, DARK, AMBER, 1.2), 3, [s * 8.4, 0, 0]),
               row(box(s * 34, 23.4, -16.8, 3.0, 7.4, .5, DARK, AMBER, 1.2), 2, [s * 8.4, 0, 0])]
-        for k, c in enumerate((VERDE, BIANCO, ROSSO)):  # flags
-            o.append(box(s * 30 + (k - 1) * 3.0, 31.6, 6, 3.0, 6.2, .25, c, c, 1.9))
+        for k, c in enumerate(BANDIERA):  # flags
+            o.append(box(s * 30 + (k - 1) * 3.0, 31.6, 6, 3.0, 6.2, .25, c, c, 1.4))
         o += [cyl(s * 30 - 4.7, 9, 6, .28, 30, MARBLE, FLOOD, .8, seg=6), ball(s * 30 - 4.7, 39.4, 6, .7, GOLD, GOLD, 2, seg=6, rings=4)]
     # altar relief, goddess Roma
     o += [box(0, 9.6, .3, 40, 9.4, .7, '#F4EFE2', LIT, .8), box(0, 10, .8, 5, 8.4, .6, GOLD, GOLD, 1.5, top=.8), *figure(0, 10.4, 1.6, 6.6, MARBLE, BIANCO, 1.4)]
@@ -375,10 +377,10 @@ def vittoriano():
     o += [box(0, 21, -8, 8, 12.5, 15, W, **f(.6)), box(0, 33.5, -8, 9, .8, 16, W, **f(.9)), *horse(0, 34.3, -9, 5.0, '#C08B3A', GOLD, 1.05, rider=True)]
     # concave colonnade, tricolour behind the columns
     zc = lambda x: -39 - 5.0 * (1 - (x / 34) ** 2)
-    for k, c in enumerate((VERDE, BIANCO, ROSSO)):
+    for k, c in enumerate(BANDIERA):
         for j in range(3):
             x = -26.6 + (k * 3 + j) * 6.65
-            o.append(box(x, 35.4, zc(x) - 5, 6.8, 16.2, .6, c, c, 1.35))
+            o.append(box(x, 35.4, zc(x) - 5, 6.8, 16.2, .6, c, c, 1.2))
     for i in range(16):
         x = -33 + i * 4.4
         o += [cyl(x, 35.4, zc(x), 1.05, 15.6, W, '#FFF3DC', .65, top=.9, seg=8), box(x, 51, zc(x), 2.4, 1.2, 2.4, W, **f(.9))]
@@ -387,7 +389,7 @@ def vittoriano():
         o += [box(x, 52.2, zc(x) - 2.4, 6.6, 3.4, 8.6, W, **f(.55)), box(x, 55.6, zc(x) - 2.4, 6.9, 1, 10, W, **f(.95)),
               box(x, 56.6, zc(x) - 3, 6.4, 5.2, 6.5, W, **f(.45)), *figure(x, 56.6, zc(x) + 1.7, 5.4, W, '#FFF3DC', .7)[:3]]
     for s in (-1, 1):  # propylaea
-        o += [box(s * 43, 35.4, -44, 17, 17, 14, W, **f(.4)), box(s * 43, 35.4, -36.6, 12, 14, .5, DARK, VERDE if s < 0 else ROSSO, 1.4)]
+        o += [box(s * 43, 35.4, -44, 17, 17, 14, W, **f(.4)), box(s * 43, 35.4, -36.6, 12, 14, .5, DARK, BANDIERA[0 if s < 0 else 2], 1.2)]
         o += [dict(p, pos=[p['pos'][0] + s * 43, p['pos'][1], p['pos'][2]]) for p in temple(17.5, 15.6, 13, 4, color=W, cols=W, base=.6, inner=AMBER, z=-30, y=34.8)[1:] if p['shape'] != 'box' or p['size'][1] < 10]
         o += [box(s * 43, 57.6, -40, 15, 5.0, 12, W, **f(.5)), *quadriga(s * 43, 62.6, -39, 2.5)]
     return o
@@ -401,7 +403,7 @@ def colosseo():
     o = []
     ao = lambda dr=0.0: dict(n=N, r=RX + dr, rz=RZ + dr, **{'from': A0 + 2.25, 'to': A1 + 2.25})
     y = 0.0
-    for h, oh, c, g in ((11.0, 7.6, AMBER, 1.7), (12.0, 7.9, EMBER, 1.6), (11.6, 7.6, CORAL, 1.6)):
+    for h, oh, c, g in ((11.0, 7.6, FORNICI[0], 1.5), (12.0, 7.9, FORNICI[1], 1.5), (11.6, 7.6, FORNICI[2], 1.5)):
         o += [arch(0, y, 0, 7.45, h, 2.6, 4.5, oh, TRAV, FLOOD, .3, seg=6, around=ao()),
               _p('box', TRAV, FLOOD, .55, pos=[3.6, y + h * .46, 1.6], size=[1.0, h * .9, .9], around=ao()),  # half columns
               _p('box', MARBLE, FLOOD, .8, pos=[0, y + h - .45, 1.0], size=[7.6, .9, 2.6], around=ao()),
@@ -421,7 +423,7 @@ def colosseo():
             o.append(_p('box', TRAV, GOLD, 1.3, pos=[0, h + .2, -.4], size=[3.1, .4, 3.8], around=dict(n=1, r=RX, rz=RZ, **{'from': t, 'to': t + 1})))
     # inner arcades, whole ellipse
     ai = lambda dr=0.0, n=76: dict(n=n, r=80.0 + dr, rz=64.0 + dr)
-    for y0, h, oh, c, g in ((0, 11.0, 7.6, AMBER, 1.5), (11.0, 12.0, 8.0, EMBER, 1.5)):
+    for y0, h, oh, c, g in ((0, 11.0, 7.6, FORNICI[0], 1.4), (11.0, 12.0, 8.0, FORNICI[1], 1.4)):
         o += [arch(0, y0, 0, 6.7, h, 2.4, 4.2, oh, TRAV, FLOOD, .3, seg=6, around=ai()),
               _p('box', DARK, c, g, pos=[0, y0 + h * .45, 0], size=[6.0, h * .84, .4], around=ai(-3.0))]
     o.append(_p('box', TRAV, FLOOD, .6, pos=[0, 23.3, .3], size=[6.8, .7, 3.0], around=ai()))
@@ -468,7 +470,7 @@ def massenzio():
 def domus_tiberiana():
     """Substructure arcades on the Palatine slope."""
     o = [box(0, 0, -7, 96, 24, 10, '#7C4630', EMBER, .1), box(0, 24, -9, 97, 1, 13, '#4C6B45', VERDE, .15)]
-    for y, h, c in ((0, 12.5, EMBER), (12.5, 11.5, AMBER)):
+    for y, h, c in ((0, 12.5, FORNICI[1]), (12.5, 11.5, FORNICI[0])):
         o += [row(arch(-44, y, 0, 8, h, 4, 5.6, h - 2.6, BRICK, EMBER, .22, seg=6), 12, [8, 0, 0]),
               row(box(-44, y, -1.6, 5.8, h - 2.6, .4, DARK, c, 1.15), 12, [8, 0, 0])]
     return o
@@ -526,7 +528,7 @@ def pino(x, z, h, r, u):
     c = ('#2F7A4C', '#2A6B4A', '#3A8A50')[int(u * 2.99)]
     X, Z = round(x + lx, 1), round(z + lz, 1)
     y = round(h * .74, 1)
-    return [beam((x, 0, z), (X, y, Z), .75, t, EMBER, .12), beam((X, y - 1.5, Z), (X + r * .55, y + 1.0, Z), .3, t), beam((X, y - 1.5, Z), (X - r * .5, y + 1.0, Z + r * .3), .3, t),
+    return [beam((x, 0, z), (X, y, Z), .75, t), beam((X, y - 1.5, Z), (X + r * .55, y + 1.0, Z), .3, t), beam((X, y - 1.5, Z), (X - r * .5, y + 1.0, Z + r * .3), .3, t),
             ball(X, y, Z, [r, h * .24, r], c, '#2BFF9A', .16, seg=9, rings=3, half=True), cyl(X, y - .5, Z, r * .8, .55, '#1F5238', VERDE, .1, top=r, seg=9)]
 
 
@@ -609,11 +611,14 @@ def tram():
     G, L = '#1F6B47', '#BFE3B4'
     nose = lambda w, d, c=.75: [[-w, -d + c], [-w * .72, -d], [w * .72, -d], [w, -d + c], [w, d - c], [w * .72, d], [-w * .72, d], [-w, d - c]]
     pr = lambda w, d, y0, y1, c, e, g: _p('prism', c, e, g, points=nose(w, d), y0=y0, y1=y1)
-    o = [pr(1.3, 6.95, .42, 1.42, G, VERDE, .2), pr(1.27, 6.9, 1.42, 2.52, '#3A2E1E', LIT, 1.25), pr(1.3, 6.95, 2.52, 2.98, L, LIT, .3),
+    o = [pr(1.3, 6.95, .42, 1.42, G, VERDE, .2), pr(1.27, 6.9, 1.42, 2.52, '#3A2E1E', '#FFA83C', .72), pr(1.3, 6.95, 2.52, 2.98, L, LIT, .3),
          pr(1.22, 6.8, 2.98, 3.2, '#5C6B66', COOL, .15), pr(1.325, 7.0, 1.36, 1.46, GOLD, GOLD, 1.3), pr(1.32, 6.98, 2.94, 3.0, VERDE, VERDE, 2.0),
          box(0, .16, 3.6, 1.9, .3, 2.8, '#20232B'), box(0, .16, -3.6, 1.9, .3, 2.8, '#20232B')]
     for s in (-1, 1):
         o.append(row(box(s * 1.27, 1.42, -5.6, .08, 1.1, .2, G, VERDE, .15), 9, [0, 0, 1.4]))
+        o.append(row(box(s * 1.27, 1.42, -4.9, .05, 1.1, .07, '#14382A'), 8, [0, 0, 1.4]))
+        o.append(box(s * 1.275, 2.16, 0, .05, .07, 12.4, '#14382A'))
+        o.append(row(ball(s * 1.262, 1.62, -5.2, [.03, .26, .2], '#3A2415', seg=7, rings=4), 9, [0, 0, 1.31]))  # passengers
         o.append(row(box(s * 1.31, .55, -4.9, .05, 1.8, .95, '#174F35', VERDE, .25), 3, [0, 0, 4.9]))
         for z in (2.7, 4.5, -2.7, -4.5):
             o.append(ball(s * .82, .36, z, [.09, .36, .36], '#8A93A3', COOL, .3, seg=10, rings=6))
@@ -654,15 +659,17 @@ def around_obelisk():
                a[1] + (b[1] - a[1]) * i / n + 25.0 * math.sin(math.pi * i / n) ** 2 * (b[0] - a[0]) / L) for i in range(n + 1)]
 
 
+def in_forum(x, z):
+    return 765 < x < 1330 and z > max(2232, 2380 + (x - 1250) * .62)
+
+
 def heights(t, area, u, x, z):
     """Roman roofline: 4-6 storey palazzi, low ruins in the archaeological area."""
-    if x < 1330 and z > max(2232, 2380 + (x - 1250) * .62) and x > 765:  # Forum and Palatine: ruins, not palazzi
-        return 5 + 3.5 * u
     if t.get('historic') in ('archaeological_site', 'ruins') or t['building'] in ('ruins', 'roof'):
         return 5 + 3 * u
     if t['building'] in ('church', 'basilica', 'chapel', 'cathedral'):
         return 20 + 9 * u
-    return 21 + 7 * u if area > 900 else (18 + 7 * u if area > 260 else 13 + 7 * u)
+    return 20 + 3.8 * u if area > 900 else (17 + 6.8 * u if area > 260 else 13 + 7 * u)
 
 
 HISTORIC = '''  way["historic"]({b});
@@ -754,9 +761,38 @@ CITY = dict(
         dict(s=1290, title='AQUA VIRGO', sub=['↑ Acquedotto', '→ Pantheon']),
         dict(s=1420, title='FORO ROMANO', sub=['↑ Via Sacra', '↑ Colosseo']),
     ],
-    theme=dict(deck='stone_arch', facade=dict(tower='#C98B63', mid='#CF9A6B', low='#B96F4F'), window='#FFC777', tree='#2F7A4C',
-               sign_spacing=11, ped_rails=True),
+    theme=dict(deck='stone_arch', facade=dict(tower='#C9B090', mid='#D9A878', low='#CF8A60'), window='#FFC98A', tree='#2F7A4C',
+               sign_spacing=7, ped_rails=True),
 )
+
+# Forum buildings that still stand: (OSM relation, height, wall colour)
+HALLS = {1691910: (31, '#D3A172'), 1841086: (30, '#C99A74'), 1841168: (17, '#A8694A'), 1826131: (24, '#A8694A'), 1765420: (18, '#B88A62'),
+         1841087: (20, '#C08A66'), 1841089: (13, '#8E4F36')}
+
+
+def palazzo(pts, h, color, toward):
+    """Walls on a real footprint, cornice, lit windows on the sides that face
+    one of the points `toward`."""
+    o = [_p('prism', color, FLOOD, .2, points=pts, y0=0, y1=h), _p('prism', TRAV, FLOOD, .5, points=pts, y0=h, y1=h + .7)]
+    cx, cz = sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts)
+    for (x0, z0), (x1, z1) in zip(pts, pts[1:] + pts[:1]):
+        L = math.hypot(x1 - x0, z1 - z0)
+        if L < 7:
+            continue
+        ux, uz = (x1 - x0) / L, (z1 - z0) / L
+        nx, nz = uz, -ux
+        if (x0 + ux * L / 2 - cx) * nx + (z0 + uz * L / 2 - cz) * nz < 0:
+            nx, nz = -nx, -nz
+        if all((q[0] - x0) * nx + (q[1] - z0) * nz < 0 for q in toward):
+            continue
+        n = int((L - 2) // 4.6)
+        g = (L - (n - 1) * 4.6) / 2
+        for k in range(int((h - 4) // 5.4)):
+            w = box(round(x0 + ux * g + nx * .08, 2), 3.4 + k * 5.4, round(z0 + uz * g + nz * .08, 2), 1.5, 2.6, .3, DARK, AMBER if k % 2 else LIT, .95,
+                    yaw=round(math.degrees(math.atan2(-uz, ux)), 1))
+            o.append(row(w, n, [round(ux * 4.6, 3), 0, round(uz * 4.6, 3)]))
+    return o
+
 
 # ----------------------------------------------------- hooks into the kit
 # The Corso is 11 m wide and the kit drops every building closer than 9.5 m,
@@ -825,7 +861,106 @@ def _route_then_widen(city, osm, proj):
         cx, cz = sum(q[1] for q in g) / len(g), sum(q[2] for q in g) / len(g)
         city['landmarks'].append(dict(id=f'pini{i // 16}', name='Pini di Roma', at=LL(cx, cz), label=False, keep_buildings=True,
                                       parts=[p for _, x, z, u in g for p in pino(round(x - cx, 1), round(z - cz, 1), 17 + 6 * u, 5.2 + 2.2 * u, u)]))
+    city['landmarks'] = [l for l in city['landmarks'] if l['id'] not in ('rovine', 'botteghe')] + [
+        ruins(city, osm, proj, frame, rt), shops(osm, proj, frame, rt, rng[2][1])]
     return wps, rng
+
+
+def ruins(city, osm, proj, frame, rt):
+    """The excavation: column stubs and broken walls on their OSM footprints."""
+    ox, oz = 960.0, 2400.0
+    own = {49824161, 23913953, 23590989, 1834818, 1841079, 13357824, 709011412, 1842083, 1841090, 995618426}
+    o, gone = [], []
+    for e in osm:
+        t = e.get('tags', {})
+        if 'building' not in t:
+            continue
+        u = ((e['id'] * 2654435761) % 1013) / 1013
+        for i, ring in enumerate(citylib.rings_of(e)):
+            pts = [proj.g(p) for p in ring[:-1]]
+            x, z = sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts)
+            hall = HALLS.get(e['id'])
+            if not hall and not in_forum(x, z):
+                continue
+            gone.append(e['id'])
+            s, lat = frame(x, z)
+            area, d = abs(citylib.area2(pts)) / 2, min(abs(frame(*p)[1]) for p in pts)
+            if e['id'] in own or d < 9 or abs(lat) > 150:
+                continue
+            u = (u + .37 * i) % 1
+            fp = [[round(a - ox, 1), round(b - oz, 1)] for a, b in citylib.simplify([tuple(p) for p in pts], .8)]
+            if hall and area > 60:
+                o += palazzo(fp, hall[0], hall[1], [(c[0] - ox, c[2] - oz) for c in (rt.at(s)[0], rt.at(s - 110)[0])])
+            elif area < 8:  # column bases: put the taller shafts back
+                h = 6.0 + 16 * (u - .62) if u > .62 else 1.2 + 4 * u
+                if u < .3 or (h < 4 and abs(lat) < 45):
+                    continue
+                r = min(.75, max(.4, math.sqrt(area / math.pi)))
+                o.append(cyl(round(x - ox, 1), 0, round(z - oz, 1), round(r, 2), round(h, 1), (MARBLE, TRAV, '#C9A58C')[e['id'] % 3], FLOOD, .4, top=round(r * .86, 2), seg=6))
+                if h > 6:
+                    o.append(box(round(x - ox, 1), round(h, 1), round(z - oz, 1), round(r * 2.6, 2), .7, round(r * 2.6, 2), MARBLE, FLOOD, .65, yaw=37))
+            elif len(fp) >= 3 and area < 2500:
+                h = (2.5 + 4 * u) if area < 60 else (4 + 5 * u)
+                if d < 14:
+                    h = min(h, 6.5)
+                o.append(_p('prism', (BRICK, STONE, '#A06A48', TRAV)[e['id'] % 4], FLOOD, .2, points=fp, y0=0, y1=round(h, 1)))
+    city['skip_buildings'] = sorted(set(city['skip_buildings']) | set(gone))
+    # tower of the Palazzo Senatorio, Romanesque campanile of Santa Francesca Romana
+    x, z = 679 - ox, 2249 - oz
+    o += [box(x, 31, z, 8, 18, 8, '#D3A172', FLOOD, .3, yaw=-38), box(x, 49, z, 9, .9, 9, TRAV, FLOOD, .6, yaw=-38), box(x, 49.9, z, 6, 7, 6, TRAV, LIT, .8, yaw=-38),
+          box(x, 56.9, z, 7, .8, 7, TRAV, FLOOD, .7, yaw=-38), *figure(x, 57.7, z, 5, BRONZE, GOLD, 1.2)]
+    x, z = 1126 - ox, 2441 - oz
+    o.append(box(x, 0, z, 6.4, 40, 6.4, '#A8573A', FLOOD, .24, yaw=-22))
+    for k in range(5):
+        y = 15 + k * 5.2
+        o += [box(x, y - .6, z, 7.0, .5, 7.0, MARBLE, FLOOD, .6, yaw=-22), box(x, y + .6, z, 6.6, 2.9, 3.2, DARK, AMBER, 1.2, yaw=-22),
+              box(x, y + .6, z, 3.2, 2.9, 6.6, DARK, AMBER, 1.2, yaw=-22)]
+    o.append(cyl(x, 40, z, 5.0, 3.6, TERRA, FLOOD, .3, top=.1, seg=4))
+    return dict(id='rovine', name='Foro Romano', at=LL(ox, oz), label=False, keep_buildings=True, parts=o)
+
+
+def shops(osm, proj, frame, rt, end):
+    """Lit shop fronts, awnings and a string course along the street walls."""
+    c0, _ = rt.at(800)
+    ox, oz = c0[0], c0[2]
+    o = []
+    warm = ('#FFA63A', '#FF8E2C', '#FFC062', '#FF9C2E', '#FF7A3C', PINK, '#FFB04A', CYAN)
+    tents = (ROSSO, '#E8DCC4', '#1F8A5A', TERRA, '#E8A23C')
+    for e in osm:
+        if 'building' not in e.get('tags', {}):
+            continue
+        for ring in citylib.rings_of(e):
+            pts = citylib.simplify([proj.g(p) for p in ring], .35)
+            for i, (a, b) in enumerate(zip(pts, pts[1:])):
+                L = math.dist(a, b)
+                if L < 5.5:
+                    continue
+                (sa, la), (sb, lb) = frame(*a), frame(*b)
+                if la * lb < 0 or max(abs(la), abs(lb)) > 11.6 or min(sa, sb) < 4 or max(sa, sb) > end + 30 or abs(sa - sb) < .8 * L:
+                    continue
+                k = (e['id'] + i) * 2654435761 % 4001
+                ux, uz = (b[0] - a[0]) / L, (b[1] - a[1]) / L
+                c, h = rt.at((sa + sb) / 2)
+                nx, nz = uz, -ux
+                if (c[0] - a[0]) * nx + (c[2] - a[1]) * nz < 0:
+                    nx, nz = -nx, -nz
+                yaw = round(math.degrees(math.atan2(-uz, ux)), 1)
+                n = max(1, int((L - 1.5) // 5.4))
+                g = (L - (n - 1) * 5.4) / 2
+                at = lambda t, out: (round(a[0] + ux * t + nx * out - ox, 2), round(a[1] + uz * t + nz * out - oz, 2))
+                step = [round(ux * 5.4, 3), 0, round(uz * 5.4, 3)]
+                (x, z), (x2, z2), (xm, zm) = at(g, .05), at(g, .5), at(L / 2, .05)
+                (xa, za), (xw, zw) = at(g, .12), at(g, .2)
+                o += [row(arch(xa, 0, za, 3.7, 3.35, .5, 2.9, 3.0, TRAV, FLOOD, .26, yaw=yaw, seg=4), n, step),
+                      row(box(x, .1, z, 3.0, 2.95, .3, DARK, warm[k % 8], .8, yaw=yaw), n, step),
+                      row(box(xw, .1, zw, .14, 2.9, .2, DARK, yaw=yaw), n, step),
+                      row(box(xw, .1, zw, 3.0, .75, .22, '#5B3A28', EMBER, .16, yaw=yaw), n, step),
+                      row(box(x2, 3.35, z2, 3.7, .2, 1.0, tents[k % 5], tents[k % 5], .5, yaw=yaw), n, step),
+                      box(xm, 4.5, zm, round(L, 1), .45, .5, TRAV, FLOOD, .42, yaw=yaw),
+                      row(box(x, 5.8, z, 1.9, 3.0, .16, TRAV, FLOOD, .3, yaw=yaw), n, step),
+                      row(box(x, 6.0, z, 1.2, 2.5, .3, DARK, ('#FF9C2E', '#FFB64E', '#FF8A3A')[k % 3], .7, yaw=yaw), n, step),
+                      row(box(xw, 6.0, zw, .1, 2.5, .12, DARK, yaw=yaw), n, step)]
+    return dict(id='botteghe', name='Botteghe del Corso', at=LL(ox, oz), label=False, keep_buildings=True, parts=o)
 
 
 citylib.build_route = _route_then_widen

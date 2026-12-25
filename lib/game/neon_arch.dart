@@ -39,7 +39,8 @@ class NeonArchRig {
 
   /// Builds the arch from the `NeonSlideArch` GLB template under [parent]
   /// (reference frame).
-  static NeonArchRig? build(fs.Node props, fs.Node parent, Map<String, dynamic> r, int index) {
+  static NeonArchRig? build(fs.Node props, fs.Node parent, Map<String, dynamic> r, int index,
+      {fs.Texture2D? crest}) {
     final t = GlbLibrary.template(props, 'NeonSlideArch');
     if (t == null) return null;
     double d(dynamic v, [double f = 0]) => (v as num?)?.toDouble() ?? f;
@@ -82,7 +83,24 @@ class NeonArchRig {
 
     rig.orangeMat = mat('NeonArch_PlasmaOrange');
     rig.cyanMat = mat('NeonArch_PlasmaCyan');
-    rig.crestMat = mat(jp ? 'NeonArch_CrestJP' : 'NeonArch_CrestEN', metal: 0.08);
+    if (crest == null) {
+      rig.crestMat = mat(jp ? 'NeonArch_CrestJP' : 'NeonArch_CrestEN', metal: 0.08);
+    } else {
+      // the city's own name in place of the modelled NEON lettering
+      t.getChildByName('NeonArch_CrestEN')?.visible = false;
+      t.getChildByName('NeonArch_CrestJP')?.visible = false;
+      rig.crestMat = fs.PhysicallyBasedMaterial(baseColorTexture: crest, emissiveTexture: crest)
+        ..alphaMode = fs.AlphaMode.blend
+        ..doubleSided = false;
+      const w = 1.95, y0 = 4.68, y1 = 5.76;
+      final geo = fs.MeshGeometry.fromArrays(
+        positions: Float32List.fromList([-w, y0, 0.15, w, y0, 0.15, w, y1, 0.15, -w, y1, 0.15]),
+        normals: Float32List.fromList([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1]),
+        texCoords: Float32List.fromList([0, 1, 1, 1, 1, 0, 0, 0]),
+        indices: [0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2],
+      );
+      t.add(fs.Node(name: 'NeonArch_CityCrest', mesh: fs.Mesh(geo, rig.crestMat!)));
+    }
     rig.glassMat = mat('NeonArch_GlassShell', rough: 0.08, metal: 0.12)
       ..baseColorFactor = hexColor('#DCEEFF', 1, 0.22)
       ..alphaMode = fs.AlphaMode.blend;

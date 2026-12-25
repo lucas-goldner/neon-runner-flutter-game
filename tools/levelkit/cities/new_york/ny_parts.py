@@ -9,7 +9,7 @@ import random
 
 WARM, WHITE, CYAN = '#FFD9A0', '#FFF6E0', '#27D3FF'
 AMBER, GREEN = '#FFB347', '#39FF9C'
-LIME, TERRA = '#D8CDB4', '#E2D7BC'
+LIME, TERRA = '#B5AA94', '#C9BDA0'
 
 
 # ------------------------------------------------------------- shorthands
@@ -60,6 +60,15 @@ def rep(n, dx=0.0, dy=0.0, dz=0.0):
     return dict(repeat=dict(n=int(n), step=rnd([dx, dy, dz])))
 
 
+def wall(pos, size, color, hue='#FF9A48', g0=.24, g1=.03, n=4):
+    """Stone mass lit from below: `n` stacked boxes, glow fading upwards."""
+    x, y, z = pos
+    w, h, d = size
+    e = [(k / n) ** 1.35 for k in range(n + 1)]         # thinner bands near the lamps
+    return [box((x, y - h / 2 + h * (a + b) / 2, z), (w, h * (b - a), d), color,
+                **lit(hue, round(g1 + (g0 - g1) * (1 - k / max(1, n - 1)) ** 1.5, 3))) for k, (a, b) in enumerate(zip(e, e[1:]))]
+
+
 def round_trim(cx, y0, w, h, z, color, thick=0.35, n=10, glow=2.2):
     """Neon outline of a round-headed opening (matches the `arch` part)."""
     r = min(w / 2, h)
@@ -68,7 +77,7 @@ def round_trim(cx, y0, w, h, z, color, thick=0.35, n=10, glow=2.2):
     return [beam((*a, z), (*b, z), thick, color, **lit(color, glow)) for a, b in zip(pts, pts[1:])]
 
 
-def win_grid(rng, u0, u1, nu, y0, y1, ny, plane, size, color=WARM, glow=1.1, p=0.6, axis='x'):
+def win_grid(rng, u0, u1, nu, y0, y1, ny, plane, size, color='#FFC878', glow=1.35, p=0.6, axis='x'):
     """Randomly lit office windows on a facade plane, as repeated slabs.
     axis 'x': facade spans x at z = plane; axis 'z': spans z at x = plane."""
     out = []
@@ -79,7 +88,7 @@ def win_grid(rng, u0, u1, nu, y0, y1, ny, plane, size, color=WARM, glow=1.1, p=0
             if rng.random() < p:
                 n = min(nu - i, rng.randint(1, 4))
                 u, y = u0 + (i + 0.5) * du, y0 + (j + 0.5) * dy
-                c = rng.choice([color, color, '#FFE8C4', '#BFE3FF'])
+                c = rng.choice([color, color, '#FFB95E', '#FFDDA6', '#8FC8FF'])
                 k = lit(c, round(glow * rng.uniform(.6, 1.3), 2))
                 if axis == 'x':
                     if n > 1:
@@ -195,10 +204,9 @@ def cathedral_of_commerce(rng):
     """The 1913 neo-Gothic skyscraper on Broadway: cream shaft, green crown.
     Broadway front at z = 0, tower centred at z = -14."""
     T, D, G = TERRA, '#B9AD90', '#5FA58C'
-    up = lit('#FFDFA6', 0.22)
     rib = '#F3EAD2'
-    P = [box((0, 60, -28), (45, 120, 55), T, **up), box((0, 85, -13.6), (27, 170, 27.6), T, **up),
-         box((0, 182, -14), (24, 24, 24), T, **lit('#FFDFA6', 0.4)),
+    P = wall((0, 60, -28), (45, 120, 55), T) + wall((0, 85, -13.6), (27, 170, 27.6), T, g0=.26, g1=.07, n=5)
+    P += [box((0, 182, -14), (24, 24, 24), T, **lit('#FFDFA6', 0.4)),
          cyl((0, 194, -14), 14.6, 33, G, top=3.4, seg=4, **lit('#5CFFC2', 0.55)),
          cyl((0, 227, -14), 3.3, 5, T, seg=8, **lit('#FFE9B8', 1.4)),
          cyl((0, 232, -14), 3.0, 9, G, top=0.1, seg=8, **lit('#5CFFC2', 1.2))]
@@ -216,8 +224,9 @@ def cathedral_of_commerce(rng):
     P += win_grid(rng, -13.2, 13.2, 6, 18, 166, 24, .3, (2.2, 3.0), p=0.55, glow=1.3)
     for sx in (-1, 1):
         P += win_grid(rng, sx * 18 - 4, sx * 18 + 4, 2, 18, 98, 13, 0, (2.0, 3.0), p=0.5)
-        P += win_grid(rng, -26, -2, 5, 122, 166, 7, sx * 13.6, (1.7, 3.0), p=0.5, axis='z')
-        P += win_grid(rng, -54, -2, 9, 18, 98, 12, sx * 22.6, (2.2, 3.0), p=0.45, axis='z')
+        if sx < 0:          # south side only: nobody sees the north flank
+            P += win_grid(rng, -26, -2, 5, 122, 166, 7, sx * 13.6, (1.7, 3.0), p=0.5, axis='z')
+            P += win_grid(rng, -54, -2, 9, 18, 98, 12, sx * 22.6, (2.2, 3.0), p=0.45, axis='z')
         for sz in (-1, 1):
             zz = -14 + sz * 12
             P += [cyl((sx * 12, 168, zz), 1.9, 7, T, seg=8, **lit('#FFE9B8', .5)),
@@ -255,11 +264,12 @@ def municipal(rng):
     """Municipal Building: Chambers Street runs through the triumphal arch.
     Local z = running direction, z = 6 under the tower."""
     L, D, EF = LIME, '#A89A80', '#EFE6D0'
-    up = lit('#FFD9A0', 0.2)
-    P = [arch((0, 0, 7), (56, 107, 32), (15.6, 24), L, seg=10, **up)]        # centre block + vault
+    up = lit('#FF9A48', 0.05)
+    P = [arch((0, 0, 7), (56, 32, 32), (15.6, 24), L, seg=10, **lit('#FF9A48', .22))]      # vault
+    P += wall((0, 69.5, 7), (56, 75, 32), L, g0=.16)                                        # centre block
     for sx in (-1, 1):
-        P += [box((sx * 43, 53.5, -3), (30, 107, 54), L, **up),               # wings embrace the forecourt
-              box((sx * 43, 109, -3), (26, 5, 46), L, **up), gable((sx * 43, 111.5, -3), (24, 5, 40), '#6B7F78'),
+        P += wall((sx * 43, 53.5, -3), (30, 107, 54), L, n=5)                   # wings embrace the forecourt
+        P += [box((sx * 43, 109, -3), (26, 5, 46), L, **up), gable((sx * 43, 111.5, -3), (24, 5, 40), '#6B7F78'),
               # Corinthian screen across the forecourt
               cyl((sx * 12.2, 3, -28), 1.25, 17.5, EF, top=1.05, seg=10, **lit('#FFE2B0', 0.5), **rep(4, sx * 5.0)),
               box((sx * 18.4, 1.5, -28), (19, 3, 5), D), box((sx * 18.4, 22.5, -28), (19.2, 4, 4.4), L, **lit('#FFE2B0', 0.35)),
@@ -443,13 +453,13 @@ def bb_spans(yt, L1, LM, L2, D, flat_to):
     t = -L1 + 6
     while t < LM + L2:
         P += [box((x, cy(t) + .75, Z(t)), (.55, .55, .55), WHITE, **lit('#FFF2CC', 3)) for x in planes]
-        t += 17.0
+        t += 20.0
     # vertical suspenders
     t = -L1 + 8
     while t < LM + L2 - 4:
         if min(abs(t), abs(t - LM)) > 9 and cy(t) - yt(t) > 3:
             P += [beam((x, yt(t) + .3, Z(t)), (x, cy(t), Z(t)), .15, CAB, **WIRE) for x in planes]
-        t += 10.0
+        t += 12.0
     # diagonal stays: the fan that makes the bridge
     for t0 in (0, LM):
         for sg in (-1, 1):
@@ -467,7 +477,7 @@ def bb_spans(yt, L1, LM, L2, D, flat_to):
     trusses = [(-17.9, 3.6), (17.9, 3.6), (-2.1, 2.5), (2.1, 2.5)]
     for x, h in trusses:
         P += [box((x, D + h, m), (.42, .42, ml), STEEL, **TAN, **by3), box((x, D - .1, m), (.42, .5, ml), STEEL, **TAN, **by3),
-              box((x, D + h / 2, Z(f0)), (.24, h, .24), STEEL, **TAN, **by1)]
+              box((x, D + h / 2, Z(f0)), (.24, h, .24), STEEL, **TAN, **(by1 if abs(x) > 5 else rep(N // 2, 0, 0, 2 * B)))]
         if abs(x) > 5:
             P += [beam((x, D, Z(f0)), (x, D + h, Z(f0 + B)), .22, STEEL, **TAN, **by1),
                   beam((x, D + h, Z(f0)), (x, D, Z(f0 + B)), .22, STEEL, **TAN, **by1),
@@ -475,13 +485,13 @@ def bb_spans(yt, L1, LM, L2, D, flat_to):
     P += [box((9.9, D - .75, m), (15.6, .7, ml), '#39414D', **by3),            # oncoming roadway
           box((-16.9, D - .75, m), (2.0, .7, ml), '#39414D', **by3), box((0, D - 3.2, m), (.8, 4.2, ml), STEEL, **by3),
           box((-17.9, D - 2.6, m), (.5, 3.6, ml), STEEL, **TAN, **by3), box((17.9, D - 2.6, m), (.5, 3.6, ml), STEEL, **TAN, **by3),
-          box((0, D - 4.6, Z(f0)), (36, .5, .6), STEEL, **by1),
+          box((0, D - 4.6, Z(f0)), (36, .5, .6), STEEL, **by3),
           box((0, D + 2.7, m), (3.9, .22, ml), '#A0713F', **lit('#C98A4B', .3), **by3),   # wooden promenade
           box((-1.95, D + 3.75, m), (.1, .1, ml), '#7FE3FF', **lit(CYAN, 1.6), **by3),
           box((1.95, D + 3.75, m), (.1, .1, ml), '#7FE3FF', **lit(CYAN, 1.6), **by3)]
     nl = int((F - f0) // 32)
-    P += [cyl((0, D + 2.8, Z(f0 + 12)), .1, 3.6, '#2B313B', seg=5, **rep(nl, 0, 0, 32)),
-          sph((0, D + 6.6, Z(f0 + 12)), .36, WHITE, seg=6, rings=4, **lit('#FFE6B0', 3), **rep(nl, 0, 0, 32))]
+    P += [box((0, D + 4.6, Z(f0 + 12)), (.18, 3.6, .18), '#2B313B', **rep(nl, 0, 0, 32)),
+          box((0, D + 6.6, Z(f0 + 12)), (.6, .7, .6), WHITE, **lit('#FFE6B0', 3), **rep(nl, 0, 0, 32))]
     P += [box((x, D - .36, Z(f0 + 4)), (.18, .06, 3.2), '#FFFFFF', **lit('#FFFFFF', .7), **rep(int((F - f0) // 18), 0, 0, 18)) for x in (7.5, 12.5)]
     # --- sloping Brooklyn side span: pieces follow the track height
     t = F
@@ -506,12 +516,12 @@ def bb_spans(yt, L1, LM, L2, D, flat_to):
         c = rng.choice(('#FFC629', '#FFC629', '#D7DEE8', '#28303C', '#8E1F2D'))
         P += [box((x, y + .75, Z(t)), (1.9, .8, 4.5), c, **lit(c, .25)), box((x, y + 1.4, Z(t) + .2), (1.6, .6, 2.2), '#1A2230'),
               box((x, y + .8, Z(t) - 2.3), (1.7, .22, .1), WHITE, **lit(WHITE, 3)), box((x, y + .85, Z(t) + 2.3), (1.7, .18, .1), '#FF2A2A', **lit('#FF2A2A', 2.4))]
-        t += rng.uniform(26, 48)
+        t += rng.uniform(34, 58)
     return P
 
 
 # -------------------------------------------------------- Manhattan Bridge
-def mb_tower():
+def mb_tower(planes=(-2.6, 2.6)):
     """102 m riveted-steel tower: four legs, arches, latticework, globes."""
     B, B2, LT = '#7FA6CC', '#5F86AC', '#A9D4FF'
     up = lit('#4E9BE6', .42)
@@ -522,7 +532,7 @@ def mb_tower():
         P += [box((x, 54, sz * 3.45), (.5, 86, .25), LT, **lit('#6FC4FF', 1.9)) for sz in (-1, 1)]
     ys = [13.5, 24, 34.5] + [47 + 9.6 * i for i in range(6)]      # lattice in the outer bays
     for sx in (-1, 1):
-        for z in (-2.6, 2.6):
+        for z in planes:
             for a, b in zip(ys, ys[1:]):
                 if a != 34.5:
                     P += [beam((sx * 8.2, a, z), (sx * 16.1, b, z), .75, B, **up), beam((sx * 16.1, a, z), (sx * 8.2, b, z), .75, B, **up)]
@@ -553,14 +563,14 @@ def mb_spans(LS, LM):
     xs = (-17.4, -6.9, 6.9, 17.4)
     top, mid = 99.0, 50.0
     z0 = -LS
-    n = 2 * int((LS + LM) // 20)
-    by20, by10 = rep(n // 2, 0, 0, 20), rep(n, 0, 0, 10)
-    P = [box((0, 45.4, z0 + 10), (35, .8, 20.05), '#3A4452', **by20), box((0, 37.4, z0 + 10), (37, .8, 20.05), '#323B48', **by20)]
+    n = 2 * int((LS + LM) // 28)
+    by2, by1 = rep(n // 2, 0, 0, 28), rep(n, 0, 0, 14)         # 14 m truss bays
+    P = [box((0, 45.4, z0 + 14), (35, .8, 28.05), '#3A4452', **by2), box((0, 37.4, z0 + 14), (37, .8, 28.05), '#323B48', **by2)]
     for x in (-18.4, 18.4):
-        P += [box((x, 46, z0 + 10), (.9, 1.2, 20.05), B, **up, **by20), box((x, 37, z0 + 10), (.9, 1.2, 20.05), B, **up, **by20),
-              box((x, 41.5, z0), (.6, 8.2, .6), B, **up, **by10), beam((x, 37.4, z0), (x, 45.6, z0 + 10), .5, B, **up, **by10),
-              box((x * 1.03, 46.9, z0 + 10), (.2, .25, 20.05), CYAN, **lit(CYAN, 2.2), **by20),
-              box((x, 48.6, z0 + 5), (.7, .7, .7), WHITE, **lit('#FFE6B0', 3), **by20), box((x, 47.4, z0 + 5), (.2, 2.2, .2), B2, **by20)]
+        P += [box((x, 46, z0 + 14), (.9, 1.2, 28.05), B, **up, **by2), box((x, 37, z0 + 14), (.9, 1.2, 28.05), B, **up, **by2),
+              box((x, 41.5, z0), (.6, 8.2, .6), B, **up, **by1), beam((x, 37.4, z0), (x, 45.6, z0 + 14), .5, B, **up, **by1),
+              box((x * 1.03, 46.9, z0 + 14), (.2, .25, 28.05), CYAN, **lit(CYAN, 2.2), **by2),
+              box((x, 48.6, z0 + 5), (.7, .7, .7), WHITE, **lit('#FFE6B0', 3), **by2), box((x, 47.4, z0 + 5), (.2, 2.2, .2), B2, **by2)]
 
     def cy(z):
         if z < 0:
@@ -575,7 +585,7 @@ def mb_spans(LS, LM):
             P.append(box((x, cy(z) + .9, z), (.7, .7, .7), WHITE, **lit('#EAF6FF', 3)))
             if abs(z) > 6 and cy(z) > 48:
                 P.append(beam((x, 45.8, z), (x, cy(z), z), .2, CAB, **lit('#8FC8FF', .45)))
-            z += 13
+            z += 20
     # subway trains crossing on the outer tracks
     for x, z, k in ((-14.6, -110, 7), (14.6, 60, 8)):
         P += [box((x, 39.9, z), (2.9, 3.2, 17.4), '#C9D2DC', metal=.7, rough=.3, **rep(k, 0, 0, 18)),
@@ -621,10 +631,9 @@ def midtown_spire(wide=1.3):
 # ------------------------------------------------------------------- DUMBO
 def clock_tower(rng):
     """Clocktower Building, Main Street: four giant glowing dials."""
-    C, D = '#C8B99B', '#A8997C'
-    up = lit('#FFC98A', .22)
+    C, D = '#A89A80', '#A8997C'
     dial = lit('#FFE9B0', 2.2)
-    P = [box((0, 30, 0), (44, 60, 62), C, **up), box((0, 61, 0), (46, 2, 64), D, **lit('#FFC98A', .5)),
+    P = wall((0, 30, 0), (44, 60, 62), C, n=4) + [box((0, 61, 0), (46, 2, 64), D, **lit('#FFC98A', .5)),
          box((0, 70, 0), (18, 20, 18), C, **lit('#FFC98A', .4)), box((0, 80.6, 0), (20, 1.4, 20), D, **lit('#FFC98A', .8)),
          cyl((0, 81.3, 0), 10.5, 8, '#6F8F86', top=2.2, seg=4, **lit('#7FFFD6', .45)), cyl((0, 89, 0), .4, 7, '#D9DEE6', top=.1, seg=6, **lit(WHITE, 1))]
     for dx, dz in ((0, 1), (1, 0), (0, -1), (-1, 0)):
@@ -636,7 +645,8 @@ def clock_tower(rng):
         P += [beam((e[0], 71, e[1]), (e[0] + u[0] * 2.6, 72.6, e[1] + u[1] * 2.6), .5, '#1A130C'),
               beam((e[0], 71, e[1]), (e[0] - u[0] * .9, 75.0, e[1] - u[1] * .9), .4, '#1A130C')]
     for s in (-1, 1):
-        P += win_grid(rng, -20, 20, 9, 5, 57, 12, s * 31.1, (2.9, 2.6), p=.6)
+        if s > 0:           # the river side stays dark
+            P += win_grid(rng, -20, 20, 9, 5, 57, 12, s * 31.1, (2.9, 2.6), p=.6)
         P += win_grid(rng, -29, 29, 12, 5, 57, 12, s * 22.1, (2.9, 2.6), p=.6, axis='z')
     return P
 
@@ -658,10 +668,45 @@ def carousel():
 FONT = dict(B=('1110', '1001', '1001', '1110', '1001', '1001', '1110'), R=('1110', '1001', '1001', '1110', '1010', '1001', '1001'),
             O=('0110', '1001', '1001', '1001', '1001', '1001', '0110'), K=('1001', '1010', '1100', '1000', '1100', '1010', '1001'),
             L=('1000', '1000', '1000', '1000', '1000', '1000', '1111'), Y=('1001', '1001', '1001', '0110', '0110', '0110', '0110'),
-            N=('1001', '1101', '1101', '1011', '1011', '1001', '1001'))
+            N=('1001', '1101', '1101', '1011', '1011', '1001', '1001'), A=('0110', '1001', '1001', '1111', '1001', '1001', '1001'),
+            D=('1110', '1001', '1001', '1001', '1001', '1001', '1110'), E=('1111', '1000', '1000', '1110', '1000', '1000', '1111'),
+            G=('0110', '1001', '1000', '1011', '1001', '1001', '0110'), H=('1001', '1001', '1001', '1111', '1001', '1001', '1001'),
+            I=('0110', '0110', '0110', '0110', '0110', '0110', '0110'), J=('0011', '0001', '0001', '0001', '0001', '1001', '0110'),
+            M=('1001', '1111', '1111', '1001', '1001', '1001', '1001'), P=('1110', '1001', '1001', '1110', '1000', '1000', '1000'),
+            S=('0111', '1000', '1000', '0110', '0001', '0001', '1110'), T=('1111', '0110', '0110', '0110', '0110', '0110', '0110'),
+            U=('1001', '1001', '1001', '1001', '1001', '1001', '0110'), W=('1001', '1001', '1001', '1001', '1111', '1111', '1001'),
+            Z=('1111', '0001', '0010', '0010', '0100', '1000', '1111'))
 
 
-def neon_sign(text, colors, px=1.15, y0=6.0):
+def marquee(at, yaw, y0, text, col, edge, px=.42):
+    """Vertical theatre marquee standing out from a facade, facing the runner.
+    at(u) -> world xz, u metres to the runner's right of the sign centre."""
+    step = 7 * px + .55
+    H, w = step * len(text) + 1.0, 4 * px + 1.0
+    P = []
+
+    def q(u, y, sz, c, **k):
+        a = at(u)
+        P.append(box((a[0], y, a[1]), sz, c, yaw=yaw, **k))
+    q(0, y0 + H / 2, (w, H, .45), '#141A2A', **lit(edge, .05))
+    for s in (-1, 1):
+        q(s * (w / 2 + .12), y0 + H / 2, (.2, H + .4, .6), edge, **lit(edge, 2.2))
+        n = int(H / 1.3)
+        q(s * (w / 2 + .12), y0 + .6, (.3, .3, .9), WHITE, **lit('#FFE2A0', 3), **rep(n, 0, (H - 1.2) / (n - 1)))
+        q(0, y0 + H / 2 + s * (H / 2 + .3), (w + 1.0, .3, .7), edge, **lit(edge, 2.2))
+    q(0, y0 + H + .9, (w * .6, .9, .5), col, **lit(col, 2))
+    for i, ch in enumerate(text):
+        for r, row in enumerate(FONT[ch]):
+            y, k = y0 + H - .75 - i * step - (r + .5) * px, 0
+            while k < 4:
+                n = len(row[k:]) - len(row[k:].lstrip('1'))
+                if n:
+                    q((k + n / 2 - 2) * px, y, (n * px, px * 1.01, .7), col, **lit(col, 2.4))
+                k += max(1, n)
+    return P
+
+
+def neon_sign(text, colors, px=1.55, y0=8.0):
     """Giant scaffold sign made of light tubes; reads from the -z side."""
     P = []
     adv = 5.1 * px
@@ -760,7 +805,7 @@ def fire_escape(m, n, floors, y0, step, col):
         P += [box(at(0, .65, y), (w, .14, 1.2), I, yaw=yaw), box(at(0, 1.22, y + .95), (w, .1, .1), col, yaw=yaw, **lit(col, .9)),
               box(at(0, 1.22, y + .5), (w, .06, .06), I, yaw=yaw), box(at(-w / 2, 1.22, y + .5), (.08, 1.0, .08), I, yaw=yaw),
               box(at(w / 2, 1.22, y + .5), (.08, 1.0, .08), I, yaw=yaw),
-              box(at(0, .06, y + 1.5), (1.5, 1.9, .1), WARM, yaw=yaw, **lit(WARM, 1.2 if (i * 7 + int(m[0])) % 3 else .35))]
+              box(at(0, .06, y + 1.5), (1.3, 1.8, .1), '#FFB45E', yaw=yaw, **lit('#FFA84A', .75 if (i * 7 + int(m[0])) % 3 else .15))]
         if i + 1 < floors:
             s = 1 if i % 2 else -1
             P.append(beam(at(-s * 1.7, .75, y + .1), at(s * 1.5, .75, y + step), .24, I))
@@ -775,9 +820,10 @@ def steam_stack(x, z, y=0.0):
         c = '#FF6A1A' if i % 2 == 0 else '#F7F3EA'
         P.append(cyl((x, y + .75 * i, z), .48, .75, c, seg=10, **lit(c, .7)))
     h = 3.7
-    for i, (r0, r1, hh, a) in enumerate(((.35, .9, 2.2, .30), (.8, 1.6, 2.8, .20), (1.4, 2.4, 3.6, .12))):
-        P.append(cyl((x + .35 * i, y + h, z - .2 * i), r0, hh, '#D9E6F5', top=r1, seg=9, alpha=a, rough=1, **lit('#BFD0E8', .5)))
-        h += hh * .82
+    for i in range(5):          # faint overlapping puffs: no hard cone edges
+        r = .5 + .3 * i
+        P.append(sph((x + .1 * i * math.sin(i * 1.7), y + h + .2 + i * 1.3, z + .1 * i * math.cos(i * 2.3)), round(r, 2), '#C9D6E8', seg=7, rings=4,
+                     alpha=round(.17 - .025 * i, 3), rough=1))
     return P
 
 

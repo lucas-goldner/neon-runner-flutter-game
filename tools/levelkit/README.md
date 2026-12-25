@@ -131,6 +131,8 @@ the centre, front = +z. Local rolling stock: tram, metro car, bus, ...
   shops, logos or trademarks anywhere, also not on vehicles or landmarks.
 * `road_signs`: 3-6 of `dict(s=metres | at=(lat, lon), title='CENTRO', sub=['↑ Colosseo', '← Tevere'], shield='A1')`
 * `theme`: `dict(deck='stone_arch', facade=dict(tower='#..', mid='#..', low='#..'),
-  window='#RRGGBB', tree='#RRGGBB', sign_spacing=11, ped_rails=True)`. The
+  facade_style=dict(low='classic', mid='modern'), window='#RRGGBB', tree='#RRGGBB', sign_spacing=11, ped_rails=True)`. The
   facade colours tint night-time building walls (mid tones, e.g. `#C9A27E`
-  terracotta, `#A9B8CC` steel), `window` tints the lit windows.
+  terracotta, `#A9B8CC` steel), `window` tints the lit windows. `facade_style`
+  per height class (`low` < 26 m, `mid` < 58 m, `tower`): `classic` = masonry
+  with separate tall windows, shutters and cornices, `modern` = window bands.

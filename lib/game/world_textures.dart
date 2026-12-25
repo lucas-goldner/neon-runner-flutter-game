@@ -26,6 +26,9 @@ class WorldTextures {
   late final fs.Texture2D asphaltNormal;
   late final fs.Texture2D sidewalkRough;
   late final fs.Texture2D wetAsphalt;
+
+  /// City name for the neon arches (null in Tokyo: modelled NEON crests).
+  fs.Texture2D? archCrest;
   final List<fs.Texture2D> googleGlyphs = [];
 
   static Future<WorldTextures> create(ShibuyaLevel level) async {
@@ -53,6 +56,7 @@ class WorldTextures {
     t.sidewalkRough = fs.Texture2D.fromPixels(sw.$2, 512, 512,
         content: fs.TextureContent.data, sampling: const fs.TextureSampling(maxAnisotropy: 4));
     t.wetAsphalt = await _wetRoughness();
+    if (!level.isTokyo) t.archCrest = await _crest(level.cityName.toUpperCase());
     for (final ch in ['G', 'o', 'o', 'g', 'l', 'e']) {
       t.googleGlyphs.add(await fs.Texture2D.fromImage(await _glyph(ch)));
     }
@@ -225,6 +229,36 @@ class WorldTextures {
     }
     final img = await rec.endRecording().toImage(w.toInt(), h.toInt());
     return _signCache[key] = await fs.Texture2D.fromImage(img);
+  }
+
+  /// Neon-tube city name on transparent black (512 x 142).
+  static Future<fs.Texture2D> _crest(String text) async {
+    final rec = ui.PictureRecorder();
+    final c = Canvas(rec);
+    for (final (w, a) in [(FontWeight.w900, 0.28), (FontWeight.w900, 1.0)]) {
+      final tp = TextPainter(
+        text: TextSpan(
+          text: text,
+          style: TextStyle(
+              fontFamily: 'Inter',
+              fontSize: 118,
+              fontWeight: w,
+              letterSpacing: 3,
+              height: 1,
+              foreground: Paint()
+                ..color = Color.fromRGBO(255, 255, 255, a)
+                ..maskFilter = a < 1 ? const MaskFilter.blur(BlurStyle.normal, 7) : null),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      final k = math.min(1.0, 492 / tp.width);
+      c.save();
+      c.translate(256, 71);
+      c.scale(k, math.min(1.0, k * 1.35));
+      tp.paint(c, Offset(-tp.width / 2, -tp.height / 2));
+      c.restore();
+    }
+    return fs.Texture2D.fromImage(await rec.endRecording().toImage(512, 142));
   }
 
   /// White glyph on black for the emissive Google sign letters.

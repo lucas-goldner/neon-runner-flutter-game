@@ -46,7 +46,73 @@ class FacadeTex {
   /// metalness stays the material's constant factor like three.js.
   final fs.Texture2D roughness;
 
-  static Future<FacadeTex> create(int seed, String kind) async {
+  /// Old-town facade for the OSM cities: rendered masonry with separate tall
+  /// windows, surrounds, shutters and cornices. 6 bays x 6 floors per tile
+  /// (18 x 22 m). The wall is neutral; [tint] adds a faint self-lit wash so
+  /// terracotta or brick still reads in the dark.
+  static Future<FacadeTex> classic(int seed, String tint) async {
+    final r = mulberry32(seed);
+    const n = 1024.0;
+    final rb = ui.PictureRecorder(), re = ui.PictureRecorder(), rr = ui.PictureRecorder();
+    final s = Canvas(rb), l = Canvas(re), d = Canvas(rr);
+    Paint c(int v) => Paint()..color = Color(v);
+    const all = Rect.fromLTWH(0, 0, n, n);
+    s.drawRect(all, c(0xFFA4A4A2));
+    d.drawRect(all, c(0xFFD8D8D8));
+    final wash = Color(int.parse('FF${tint.substring(1)}', radix: 16));
+    l.drawRect(all, Paint()..color = Color.lerp(const Color(0xFF000000), wash, 0.2)!);
+    for (int k = 0; k < 420; k++) {
+      final v = r() < 0.5 ? 0x14000000 : 0x12FFFFFF;
+      s.drawRect(Rect.fromLTWH(r() * n, r() * n, 26 + r() * 70, 5 + r() * 9), c(v));
+    }
+    const bays = 6, floors = 6, bw = n / bays, fh = n / floors;
+    for (int f = 0; f < floors; f++) {
+      final y = f * fh;
+      s
+        ..drawRect(Rect.fromLTWH(0, y, n, 11), c(0xFFC9C9C6))
+        ..drawRect(Rect.fromLTWH(0, y + 11, n, 5), c(0xFF6E6E6C));
+      for (int b = 0; b < bays; b++) {
+        final w = Rect.fromLTWH(b * bw + bw / 2 - 30, y + 42, 60, 100);
+        s
+          ..drawRect(w.inflate(9), c(0xFFCFCFCB))
+          ..drawRect(Rect.fromLTWH(w.left - 15, w.top - 18, 90, 9), c(0xFFDADAD6))
+          ..drawRect(Rect.fromLTWH(w.left - 13, w.bottom + 6, 86, 7), c(0xFFDADAD6))
+          ..drawRect(w, c(0xFF141A26));
+        d.drawRect(w, c(0xFF333333));
+        if (r() < 0.72) {
+          final sh = r() < 0.5 ? 0xFF4F5A52 : 0xFF5C5148;
+          for (final x in [w.left - 27, w.right + 3]) {
+            s.drawRect(Rect.fromLTWH(x, w.top, 24, w.height), c(sh));
+            for (double q = w.top + 5; q < w.bottom - 3; q += 7) {
+              s.drawRect(Rect.fromLTWH(x + 3, q, 18, 2), c(0x55000000));
+            }
+          }
+        }
+        if (r() < 0.46) {
+          final warm = r();
+          final col = warm < 0.7 ? const Color(0xFFFFF1DC) : (warm < 0.88 ? const Color(0xFFFFD9A8) : const Color(0xFFCFE2FF));
+          final a = 0.5 + r() * 0.5;
+          l.drawRect(w, Paint()..color = const Color(0xFF000000));
+          l.drawRect(
+              w.deflate(2),
+              Paint()
+                ..shader = ui.Gradient.linear(w.topCenter, w.bottomCenter,
+                    [col.withValues(alpha: a), col.withValues(alpha: a * 0.72)]));
+          if (r() < 0.35) l.drawRect(Rect.fromLTWH(w.left, w.top, w.width, w.height * (0.25 + r() * 0.3)), c(0xB0000000));
+        } else {
+          l.drawRect(w, c(0xFF05070C));
+        }
+        for (final (cv, v) in [(s, 0xFFB9B9B5), (l, 0xFF000000)]) {
+          cv
+            ..drawRect(Rect.fromLTWH(w.center.dx - 2, w.top, 4, w.height), c(v))
+            ..drawRect(Rect.fromLTWH(w.left, w.top + 34, w.width, 4), c(v));
+        }
+      }
+    }
+    return _finish(rb, re, rr);
+  }
+
+  static Future<FacadeTex> create(int seed, String kind, {bool neutral = false}) async {
     final r = mulberry32(seed);
     const i = 1024.0, a = 1024.0;
     final rb = ui.PictureRecorder(), re = ui.PictureRecorder(), rr = ui.PictureRecorder();
@@ -143,7 +209,33 @@ class FacadeTex {
         }
       }
     }
-    final mi = await rb.endRecording().toImage(i.toInt(), a.toInt());
+    return _finish(rb, re, rr, neutral: neutral);
+  }
+
+  static Future<FacadeTex> _finish(ui.PictureRecorder rb, ui.PictureRecorder re, ui.PictureRecorder rr,
+      {bool neutral = false}) async {
+    const i = 1024.0, a = 1024.0;
+    var base = rb.endRecording();
+    if (neutral) {
+      // Tokyo navy -> neutral greys, so a city's wall tint decides the hue;
+      // glass stays dark, walls and mullions rise.
+      final rec = ui.PictureRecorder();
+      final c = Canvas(rec);
+      const k = 3.3, o = -96.0;
+      c.saveLayer(
+          const Rect.fromLTWH(0, 0, i, a),
+          Paint()
+            ..colorFilter = const ColorFilter.matrix([
+              .30 * k, .59 * k, .11 * k, 0, o, //
+              .30 * k, .59 * k, .11 * k, 0, o, //
+              .30 * k, .59 * k, .11 * k, 0, o + 4, //
+              0, 0, 0, 1, 0,
+            ]));
+      c.drawPicture(base);
+      c.restore();
+      base = rec.endRecording();
+    }
+    final mi = await base.toImage(i.toInt(), a.toInt());
     final ei = await re.endRecording().toImage(i.toInt(), a.toInt());
     final ri = await rr.endRecording().toImage(i.toInt(), a.toInt());
     final rbytes = (await ri.toByteData(format: ui.ImageByteFormat.rawStraightRgba))!.buffer.asUint8List();
@@ -324,14 +416,22 @@ class OsmCity {
       bounds.add([cx - s, cx + s, cz - c, cz + c, h + p]);
     }
 
-    final tw = await FacadeTex.create(14598366 + 11, 'tower');
-    final cm = await FacadeTex.create(14598366 + 23, 'commercial');
-    final lo = await FacadeTex.create(14598366 + 37, 'low');
+    // City themes tint walls (`facade`) and lit windows (`window`), and pick
+    // `classic` old-town or `modern` facades for low and mid-rise blocks.
+    final fac = level.theme['facade'] as Map<String, dynamic>? ?? const {};
+    final style = level.theme['facade_style'] as Map<String, dynamic>? ?? const {};
+    final win = level.theme['window'] as String?;
+    final neutral = !level.isTokyo;
+    Future<FacadeTex> face(int seed, String kind, String key) => style[key] == 'classic'
+        ? FacadeTex.classic(seed, (fac[key] as String?) ?? '#B8A890')
+        : FacadeTex.create(seed, kind, neutral: neutral);
+    final tw = await face(14598366 + 11, 'tower', 'tower');
+    final cm = await face(14598366 + 23, 'commercial', 'mid');
+    final lo = await face(14598366 + 37, 'low', 'low');
     fs.PhysicallyBasedMaterial mat(FacadeTex t, String base, String em, double ei, double metal) =>
         fs.PhysicallyBasedMaterial(
             baseColorTexture: t.map, emissiveTexture: t.emissive, metallicRoughnessTexture: t.roughness)
-          // city wall tints are lifted: the facade maps are Tokyo navy
-          ..baseColorFactor = hexColor(base, level.isTokyo ? 1 : 2.1)
+          ..baseColorFactor = hexColor(base, neutral ? 1.25 : 1)
           ..emissiveFactor = hexColor(em, ei)
           ..roughnessFactor = 1
           ..metallicFactor = metal
@@ -345,9 +445,6 @@ class OsmCity {
       // ignore: avoid_print
       print('BOUNDS ${bounds.map((b) => b.map((v) => v.toStringAsFixed(1)).join(',')).join(';')}');
     }
-    // City themes tint walls (`facade`) and lit windows (`window`).
-    final fac = level.theme['facade'] as Map<String, dynamic>? ?? const {};
-    final win = level.theme['window'] as String?;
     add(towers, mat(tw, (fac['tower'] as String?) ?? '#9AB4DC', win ?? '#A8CEFF', 0.78, 0.3), 'OsmSkyscrapers230m');
     add(mids, mat(cm, (fac['mid'] as String?) ?? '#90A8CC', win ?? '#CFE2FF', 0.66, 0.22), 'OsmCommercialMidrise');
     add(lows, mat(lo, (fac['low'] as String?) ?? '#8EA2C2', win ?? '#FFE0B2', 0.58, 0.14), 'OsmShibuyaBlocks');
