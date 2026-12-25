@@ -2029,6 +2029,9 @@ class HeroSim {
         if (s <= p.s1 && p.lane == cur) return kLaneW * cur;
       }
     }
+    final busy = grounded
+        ? slideTimer
+        : (vy + math.sqrt(math.max(0, vy * vy + 2 * kGravity * math.max(0, y - _now.y)))) / kGravity;
     double cost(int l) {
       var c = (l - cur).abs() * 7.0 + (l - goal).abs() * 6.0;
       // the side of a carriage next to us is a wall
@@ -2046,10 +2049,12 @@ class HeroSim {
       final h = _hazardIn(l);
       if (h != null) {
         c += switch (h.kind) {
-          2 => 900 / (h.ttc + 0.15),
+          2 => (h.ttc < 1.25 ? 900 : 140) / (h.ttc + 0.15),
           3 => h.ttc < 1.5 ? 260 / (h.ttc + 0.15) : 0,
           _ => h.ttc < 1.1 ? 14 / (h.ttc + 0.2) : 0,
         };
+        // still sliding or in the air when the jump would be due
+        if (h.kind == 0 && busy > h.ttc - 0.3) c += 160;
       }
       return c;
     }
@@ -2065,7 +2070,7 @@ class HeroSim {
     }
     final h = _hazardIn(cur);
     if (h != null && !arch) {
-      if ((h.kind == 0 || (h.kind == 3 && pick == cur)) && grounded && h.ttc < 0.34 && slideTimer <= 0.1) {
+      if ((h.kind == 0 || (h.kind == 3 && pick == cur)) && grounded && h.ttc < 0.34 && (slideTimer <= 0.1 || h.ttc < 0.29)) {
         out.jump = true;
       }
       if (h.kind == 1) {
