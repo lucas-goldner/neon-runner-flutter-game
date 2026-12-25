@@ -25,13 +25,23 @@ BUS_RED = '#D0142C'
 
 
 # ------------------------------------------------------------ part shorthands
-GLOWS = (.2, .35, .55, .8, 1.1, 1.5, 2.0, 2.8)   # few levels = few materials = few draw calls
+def grade(parts, stone=.5, lines=.62):
+    """Night grade: the game draws glowing parts unlit, so walls want a dim
+    ember, windows a deep amber and only the thin tubes real neon levels."""
+    hue = {RED: '#FF1A30', WARM: '#FFAE48', PORT_GLOW: '#F2CF9A'}
+    for p in parts:
+        g = p.get('glow')
+        if g is None:
+            continue
+        p['emissive'] = hue.get(p['emissive'], p['emissive'])
+        p['glow'] = round(g * stone if g <= .6 else g * lines if g <= 1.2 else .75 + (g - 1.2) * .65, 3)
+    return parts
 
 
 def mk(shape, c, e=None, g=0.0, **k):
     p = dict(shape=shape, color=c, **k)
-    if e and g >= .1:
-        p.update(emissive=e, glow=min(GLOWS, key=lambda q: abs(q - g)))
+    if e:
+        p.update(emissive=e, glow=round(g, 3))
     return p
 
 
@@ -136,21 +146,45 @@ def elizabeth_tower():
 # ======================================================== Palace of Westminster
 def palace():
     """270 m Gothic river front (local +x = river, +z = south) with the
-    Victoria Tower and the octagonal central spire."""
-    P = [slab(-6, 0, 0, 62, 17, 258, '#5B4F3B', GOLD, .10),
-         slab(33, 0, 0, 22, 23, 262, STONE, GOLD, .24),
-         mk('gable', SLATE, '#3F6A98', .2, pos=[33, 23, 0], size=[19, 7, 258]),
-         mk('gable', SLATE, '#3F6A98', .2, pos=[-34, 15, -88], size=[21, 13, 74]),       # Westminster Hall
-         slab(-34, 0, -88, 21, 15, 74, STONE, GOLD, .22)]
+    Victoria Tower, the octagonal central spire and Westminster Hall."""
+    W = '#5B4F3B'
+    lit = ('#4B3515', '#FFB347')
+    P = [slab(-6, 0, 0, 62, 15, 258, W, GOLD, .08), slab(33, 0, 0, 22, 23, 262, STONE, GOLD, .18),
+         mk('gable', SLATE, '#3F6A98', .14, pos=[33, 23, 0], size=[19, 7, 258]),
+         mk('gable', SLATE, '#3F6A98', .14, pos=[4, 15, 0], size=[24, 6.5, 254])]
     for y, h in ((3, 4.2), (9.6, 4.2), (16.2, 4.2)):   # window bands facing the Thames
-        P.append(rep(slab(44.1, y, -125, .4, h, 5, '#4B3515', '#FFB347', 1.15), 24, [0, 0, 10.9]))
-    P.append(rep(slab(44.3, 0, -130.6, 2.2, 27, 2.2, STONE, GOLD, .55), 25, [0, 0, 10.9]))
+        P.append(rep(slab(44.1, y, -125, .4, h, 5, *lit, 1.15), 24, [0, 0, 10.9]))
+    P.append(rep(slab(44.3, 0, -130.6, 2.2, 27, 2.2, STONE, GOLD, .5), 25, [0, 0, 10.9]))
     P.append(rep(slab(44.3, 27, -130.6, 2.2, 6, 2.2, STONE, GOLD, .8, top=.05), 25, [0, 0, 10.9]))
-    for x in range(5):                                  # north front, seen from Bridge Street
-        for y in (3, 10, 17):
-            P.append(slab(24.6 + 4.2 * x, y, -131.2, 2.4, 4.6, .4, '#4B3515', '#FFB347', 1.15))
+    # north front towards Bridge Street: buttressed bays with lancet windows
+    for i in range(12):
+        x = -13.6 + 5.2 * i
+        top = 15 if x < 22 else 23
+        P += [slab(x, 0, -131.4 if x > 22 else -129.6, 1.3, top + 2.5, 1.6, STONE, GOLD, .5),
+              slab(x, top + 2.5, -131.4 if x > 22 else -129.6, 1.3, 4, 1.3, STONE, GOLD, .9, top=.05)]
+        if i < 11:
+            for y, h in ((2, 3.4), (7, 5.6)) + (((15, 5.6),) if x > 21 else ()):
+                for dx in (1.7, 3.5):
+                    P.append(slab(x + dx, y, -131.2 if x > 21 else -129.2, 1.0, h, .4, *lit, 1.2))
+    P += [slab(-5, 14.4, -129.3, 36, .7, .8, STONE, GOLD, 1.0), slab(33, 22.6, -131.2, 23, .7, .8, STONE, GOLD, 1.0)]
+    # west side: a long rhythm of buttresses and windows
+    P += [rep(slab(-37.4, 0, -44, 1.4, 17.5, 1.4, STONE, GOLD, .5), 13, [0, 0, 11.4]),
+          rep(slab(-37.4, 17.5, -44, 1.4, 4.5, 1.4, STONE, GOLD, .9, top=.05), 13, [0, 0, 11.4]),
+          rep(slab(-37.1, 3, -40, .3, 3.6, 3, *lit, 1.1), 13, [0, 0, 11.4]), rep(slab(-37.1, 8.6, -40, .3, 4.4, 3, *lit, 1.1), 13, [0, 0, 11.4]),
+          slab(-37.3, 14.4, 24, .7, .7, 146, STONE, GOLD, 1.0)]
+    # Westminster Hall: steep roof, flying buttresses, twin-towered gable
+    P += [slab(-34, 0, -88, 21, 13, 74, W, GOLD, .12), mk('gable', SLATE, '#3F6A98', .2, pos=[-34, 13, -88], size=[22.5, 15, 75]),
+          rep(slab(-46, 0, -120, 3.4, 10, 1.5, STONE, GOLD, .42), 8, [0, 0, 9]), rep(slab(-45.6, 10, -120, 1.6, 4.5, 1.5, STONE, GOLD, .7, top=.05), 8, [0, 0, 9]),
+          rep(slab(-44.7, 7, -115.5, .3, 4.6, 3.4, *lit, 1.2), 7, [0, 0, 9]), slab(-34, 2.4, -125.4, 8.4, 13, .5, *lit, 1.35),
+          slab(-34, 0, -125.6, 4, 4.4, .6, '#1A120A')]
+    for d in (-2.1, 0, 2.1):
+        P.append(slab(-34 + d, 2.4, -125.8, .35, 13, .3, STONE, GOLD, .4))
+    for d in (-8.8, 8.8):
+        P += [slab(-34 + d, 0, -126, 5.6, 25, 5.6, STONE, GOLD, .34), slab(-34 + d, 25, -126, 6.2, .8, 6.2, STONE, GOLD, .9),
+              slab(-34 + d, 25.8, -126, 5, 6, 5, SLATE, '#3F6A98', .3, top=.08), slab(-34 + d, 14, -128.9, 2, 7, .3, *lit, 1.2),
+              slab(-34 + d, 4, -128.9, 2, 6, .3, *lit, 1.0)]
     for z in (-120, 120):
-        P += [slab(33, 0, z, 25, 31, 22, STONE, GOLD, .3), slab(33, 31, z, 24, 9, 21, SLATE, '#3F6A98', .25, top=.45)]
+        P += [slab(33, 0, z, 25, 31, 22, STONE, GOLD, .22), slab(33, 31, z, 24, 9, 21, SLATE, '#3F6A98', .2, top=.45)]
     # Victoria Tower (98.5 m)
     x, z = -26, 118
     P += [slab(x, 0, z, 21, 84, 21, STONE, GOLD, .36), slab(x, 84, z, 23, 1.6, 23, STONE, GOLD, .85)]
@@ -177,7 +211,7 @@ def london_eye():
     turned 28 degrees so that the runner sees a wheel, not its edge, and
     passes below the southern rim."""
     P, cy, R = [], 72.0, 59.0
-    pink, ice = '#FF2F6E', '#9FD4FF'
+    pink, ice = '#FF1F62', '#8CC4FF'
     P += [ring(-1.9, cy, 0, R, .5, 'x', '#D5DEEE', pink, 2.1, seg=72, sides=4),
           ring(1.9, cy, 0, R, .5, 'x', '#D5DEEE', pink, 2.1, seg=72, sides=4),
           ring(0, cy, 0, R - 4.2, .42, 'x', '#D5DEEE', '#7C5BFF', 1.7, seg=72, sides=4)]
@@ -194,14 +228,14 @@ def london_eye():
                       .13, '#8FA6C8', ice, .8))
     for i in range(32):                                 # glass capsules
         a = 2 * math.pi * (i + .5) / 32
-        P.append(ball(0, cy + (R + 2.9) * math.sin(a), (R + 2.9) * math.cos(a), (3.7, 2.0, 2.0), '#CFE7FF', ice, 1.9))
+        P.append(ball(0, cy + (R + 2.9) * math.sin(a), (R + 2.9) * math.cos(a), (3.7, 2.0, 2.0), '#CFE7FF', '#6FBCFF', 1.7, 10, 6))
     P += [beam((-6.5, cy, 0), (6.5, cy, 0), 4.2, '#D5DEEE', ice, 1.0),
           beam((-9.5, cy, 0), (-6.5, cy, 0), 2.4, '#D5DEEE', WHITE, 1.4)]
     for s in (-1, 1):                                   # A-frame and back-stays
-        P += [beam((-8.5, cy, 0), (-50, 0, 15 * s), 2.6, '#E6ECF6', ice, .75),
-              beam((-8.6, cy + .8, 0), (-50.2, .8, 15 * s), .5, WHITE, pink, 2.0),
+        P += [beam((-8.5, cy, 0), (-56, 0, 11 * s), 2.6, '#E6ECF6', ice, .75),
+              beam((-8.6, cy + .8, 0), (-56.2, .8, 11 * s), .5, WHITE, pink, 2.0),
               beam((-8.5, cy, 0), (-76, 0, 6 * s), .4, '#8FA6C8', ice, .5),
-              slab(-50, 0, 15 * s, 5, 1.6, 5, '#6B7890'), slab(-76, 0, 6 * s, 4, 1.4, 4, '#6B7890')]
+              slab(-56, 0, 11 * s, 5, 1.6, 5, '#6B7890'), slab(-76, 0, 6 * s, 4, 1.4, 4, '#6B7890')]
     # boarding platform on the water
     P += [slab(3, 0, 17, 9, 1.4, 56, '#2A3850', ice, .15), rep(slab(-1.6, 1.4, -8, .3, 1.2, 4, WHITE, ice, 1.3), 10, [0, 0, 5.6])]
     return P
@@ -235,23 +269,47 @@ def cinema_drum():
 
 
 def waterloo_station():
-    """Long glazed train sheds side by side (local z along the platforms)."""
-    P = [slab(0, 0, 70, 118, 17, 16, '#8E826C', GOLD, .28)]
+    """Long glazed train sheds behind the Victory Arch (+z = frontage)."""
+    lit = ('#4B3515', WARM)
+    P = [slab(0, 0, 70, 118, 17, 16, '#8E826C', GOLD, .2), slab(0, 17, 70, 119, .8, 17, '#8E826C', GOLD, .9),
+         slab(0, 0, -34, 117, 9, 186, '#3A3F4A', FOG, .1)]
     for i in range(6):
         x = -49 + 19.6 * i
-        P += [ball(x, 9, -34, (10.2, 9.5, 94), '#23425F', FOG, .55, seg=14, rings=4, half=True),
-              rep(ring(x, 9, -98, 9.7, .3, 'z', '#C8D4E8', WHITE, 1.0, seg=16, sides=3), 4, [0, 0, 36])]
-    P += [rep(slab(-52, 4, 78.2, 5, 9, .4, '#4B3515', WARM, 1.3), 11, [10.4, 0, 0]),
-          mk('arch', STONE, GOLD, .5, pos=[0, 0, 79], size=[22, 25, 5], opening=[11, 17]),
-          mk('gable', STONE, GOLD, .7, pos=[0, 25, 79], size=[22, 5, 5])]
+        P.append(ball(x, 9, -34, (10.2, 9.5, 94), '#23425F', FOG, .5, seg=14, rings=4, half=True))
+        for j in range(5):                              # shed ribs, half hoops
+            z, k = -98 + 32 * j, math.sqrt(1 - ((-64 + 32 * j) / 94) ** 2)
+            q = [(x + 10.3 * k * math.cos(math.pi * a / 8), 9 + 9.7 * k * math.sin(math.pi * a / 8), z) for a in range(9)]
+            P += [beam(a, b, .3, '#C8D4E8', WHITE, 1.0) for a, b in zip(q, q[1:])]
+    for y, h in ((1.2, 5), (8.4, 6)):
+        P += [rep(slab(-55, y, 78.2, 4.4, h, .4, *lit, 1.3), 6, [8, 0, 0]), rep(slab(15, y, 78.2, 4.4, h, .4, *lit, 1.3), 6, [8, 0, 0])]
+        for x in (-59.1, 59.1):
+            P += [rep(slab(x, y, 64.4, .4, h, 2.6, *lit, 1.0), 4, [0, 0, 4]), slab(x, y + h * .64, 70.4, .7, .22, 14.6, '#4A3420')]
+    for y, h in ((1.2, 5), (8.4, 6)):                   # glazing bars
+        P += [rep(slab(x, y, 78.3, .22, h, .5, '#4A3420'), 6, [8, 0, 0]) for x in (-55.7, -54.3, 14.3, 15.7)]
+        P += [slab(x, y + h * .64, 78.3, 44.4, .22, .5, '#4A3420') for x in (-35, 35)]
+    for x in (-59.1, 59.1):
+        P += [rep(slab(x, 1.2, 64.4 + d, .6, 13.2, .2, '#4A3420'), 4, [0, 0, 4]) for d in (-.45, .45)]
+    for x in (-59.3, 59.3):
+        P.append(rep(slab(x, 0, 62.4, .7, 17, .8, '#8E826C', GOLD, .6), 5, [0, 0, 4]))
+    P += [rep(slab(-59, 0, 78.4, .9, 17, .7, '#8E826C', GOLD, .6), 7, [8, 0, 0]), rep(slab(11, 0, 78.4, .9, 17, .7, '#8E826C', GOLD, .6), 7, [8, 0, 0]),
+          mk('arch', STONE, GOLD, .5, pos=[0, 0, 79], size=[22, 25, 5], opening=[11, 17]), slab(0, .5, 77, 10.6, 15, .4, *lit, 1.5),
+          mk('gable', STONE, GOLD, .8, pos=[0, 25, 79], size=[22, 5, 5]), slab(0, 24.2, 79, 23, .9, 6, STONE, GOLD, 1.0)]
     return P
 
 
 def rail_overpass():
     """Thameslink viaduct crossing Union Street, a lit train standing on it."""
-    P = [rep(mk('arch', BRICK, BRICK_GLOW, .22, pos=[s * 15.6, 0, 0], size=[12, 8.6, 11], opening=[8, 6.6]), 4, [12 * s, 0, 0])
+    P = [rep(mk('arch', BRICK, BRICK_GLOW, .16, pos=[s * 15.6, 0, 0], size=[12, 8.6, 11], opening=[8, 6.6]), 4, [12 * s, 0, 0])
          for s in (-1, 1)]
     P += [slab(0, 7.4, 0, 20.4, .9, 11, '#243042')]
+    for sg in (-1, 1):
+        for zf in (-5.6, 5.6):                          # stone string courses, brick piers, ring arches
+            P += [rep(slab(sg * 10, 0, zf, 1.0, 8.6, .35, '#5E3026', BRICK_GLOW, .1), 5, [12 * sg, 0, 0]),
+                  slab(sg * 33.6, 7.7, zf, 48, .4, .5, '#A89880', GOLD, .5), rep(slab(sg * 10, 2.6, zf, 1.3, .35, .6, '#A89880', GOLD, .5), 5, [12 * sg, 0, 0])]
+            for j in range(9):
+                t, u = math.pi * j / 9, math.pi * (j + 1) / 9
+                P.append(rep(beam((sg * 15.6 - 4.25 * math.cos(t), 2.6 + 4.25 * math.sin(t), zf), (sg * 15.6 - 4.25 * math.cos(u), 2.6 + 4.25 * math.sin(u), zf),
+                                  .5, '#A5644C', BRICK_GLOW, .55), 4, [12 * sg, 0, 0]))
     for z in (-5.6, 5.6):
         P += [slab(0, 7.3, z, 22, 2.4, .45, '#33506E', '#4C86C6', .35),
               slab(0, 7.3, z * 1.05, 22, .25, .3, RED, RED, 2.4), slab(0, 9.6, z * 1.05, 22, .22, .3, FOG, FOG, 2.2),
@@ -345,30 +403,30 @@ def hms_belfast():
     hull = [[-3.5, -93], [3.5, -93], [8.6, -82], [10.6, -40], [10.6, 22], [7.8, 58], [3.2, 84], [0, 94], [-3.2, 84], [-7.8, 58],
             [-10.6, 22], [-10.6, -40], [-8.6, -82]]
     fore = [[-9.6, 6], [9.6, 6], [10.4, 24], [7.9, 58], [3.3, 84], [0, 95], [-3.3, 84], [-7.9, 58], [-10.4, 24]]
-    G, Gd, e = '#7F92A8', '#3E566F', '#6FA8E0'
+    G, Gd, e = '#9FB0C2', '#2C4058', '#BCD4EE'
     P = [mk('prism', '#8E1F2B', RED, .6, points=[[a * 1.01, b * 1.002] for a, b in hull], y0=0, y1=.9),
-         mk('prism', G, e, .24, points=hull, y0=.9, y1=6.8), mk('prism', G, e, .24, points=fore, y0=6.8, y1=9.6),
+         mk('prism', G, e, 0.41, points=hull, y0=.9, y1=6.8), mk('prism', G, e, 0.41, points=fore, y0=6.8, y1=9.6),
          mk('prism', '#C8D4E8', FOG, 1.3, points=[[a * 1.01, b * 1.002] for a, b in hull], y0=6.1, y1=6.45)]
     for s in (-1, 1):                                   # disruptive camouflage + scuttles
         for z, w, h in ((-66, 15, 4.6), (-28, 20, 5), (8, 13, 6), (34, 12, 5)):
             P.append(slab(10.62 * s if abs(z) < 40 else 9.5 * s, 1.4, z, .3, h, w, Gd))
         P.append(rep(slab(10.75 * s, 4.6, -40, .2, .6, .6, WARM, WARM, 2.0), 16, [0, 0, 4]))
-    P += [slab(0, 9.6, 34, 13, 5.5, 26, G, e, .22), slab(0, 15.1, 36, 11, 5, 15, G, e, .24), slab(0, 20.1, 37, 9, 3.4, 10, G, e, .28),
+    P += [slab(0, 9.6, 34, 13, 5.5, 26, G, e, 0.37), slab(0, 15.1, 36, 11, 5, 15, G, e, 0.41), slab(0, 20.1, 37, 9, 3.4, 10, G, e, 0.48),
           slab(0, 20.9, 41.8, 8, 1.2, .6, WARM, WARM, 2.2), slab(0, 16.6, 43.4, 9.6, 1.1, .5, WARM, WARM, 1.8),
-          cyl(0, 23.5, 36, 2.6, 4.5, G, e, .3, seg=12), box(0, 27, 36, 8, 1, 1.4, G, e, .3),
-          slab(0, 6.8, -5, 14, 5.4, 34, G, e, .2), slab(0, 6.8, -40, 12, 6.6, 22, G, e, .22), slab(0, 13.4, -38, 8, 4, 10, G, e, .24),
-          cyl(0, 17.4, -38, 2.2, 3.4, G, e, .3)]
+          cyl(0, 23.5, 36, 2.6, 4.5, G, e, 0.51, seg=12), box(0, 27, 36, 8, 1, 1.4, G, e, 0.51),
+          slab(0, 6.8, -5, 14, 5.4, 34, G, e, 0.34), slab(0, 6.8, -40, 12, 6.6, 22, G, e, 0.37), slab(0, 13.4, -38, 8, 4, 10, G, e, 0.41),
+          cyl(0, 17.4, -38, 2.2, 3.4, G, e, 0.51)]
     for z in (17, -14):                                 # raked funnels
-        P += [cyl(0, 9, z, 3.5, 13, G, e, .3, seg=16, stretch=[.78, 1.3]), cyl(0, 22, z, 3.65, 2.2, '#12161E', RED, .35, seg=16, stretch=[.78, 1.3]),
+        P += [cyl(0, 9, z, 3.5, 13, G, e, 0.51, seg=16, stretch=[.78, 1.3]), cyl(0, 22, z, 3.65, 2.2, '#12161E', RED, .35, seg=16, stretch=[.78, 1.3]),
               ring(0, 21.6, z, 3.4, .2, 'y', RED, RED, 2.0, seg=16, sides=4)]
     for z, y, d in ((64, 9.6, 1), (52, 13, 1), (-58, 11, -1), (-71, 7, -1)):   # triple turrets
         P += [cyl(0, y - 4 if y in (13, 11) else y - .6, z, 3.4, 4 if y in (13, 11) else .8, Gd),
-              slab(0, y, z, 8.4, 3, 8.2, G, e, .34, top=.86)]
+              slab(0, y, z, 8.4, 3, 8.2, G, e, 0.58, top=.86)]
         for x in (-2.3, 0, 2.3):
-            P.append(beam((x, y + 1.7, z + 3.4 * d), (x, y + 3.3, z + 13 * d), .5, G, e, .4))
+            P.append(beam((x, y + 1.7, z + 3.4 * d), (x, y + 3.3, z + 13 * d), .5, G, e, 0.60))
     for z, top in ((25, 42), (-20, 37)):                # tripod masts
-        P += [beam((0, 12, z), (0, top, z), .7, G, e, .5), beam((-3, 12, z - 5), (0, top - 9, z), .4, G, e, .4),
-              beam((3, 12, z - 5), (0, top - 9, z), .4, G, e, .4), beam((-5, top - 7, z), (5, top - 7, z), .35, G, e, .5),
+        P += [beam((0, 12, z), (0, top, z), .7, G, e, 0.60), beam((-3, 12, z - 5), (0, top - 9, z), .4, G, e, 0.60),
+              beam((3, 12, z - 5), (0, top - 9, z), .4, G, e, 0.60), beam((-5, top - 7, z), (5, top - 7, z), .35, G, e, 0.60),
               ball(0, top, z, .7, RED, RED, 3.0)]
     for a, b, n in (((0, 11, 93), (0, 42, 25), 16), ((0, 42, 25), (0, 37, -20), 9), ((0, 37, -20), (0, 8, -92), 15)):
         for i in range(n + 1):                          # overall dressing lights
@@ -495,14 +553,48 @@ def tower_of_london():
 
 
 # ================================================================= Tower Bridge
-SPAN = 81.0          # metres between the tower centres
+SPAN = 97.0          # metres between the tower centres (81 in reality)
 SIDE = 80.0          # tower centre to abutment gateway
 STEEL, STEEL_GLOW = '#7FB9E6', '#58B4FF'
-PORT, PORT_GLOW = '#B5AC98', '#FFDDA0'
+PORT, PORT_GLOW = '#C2BAA8', '#FFDDA0'
+
+
+END = 24.0           # the track stops this far beyond the south tower
+
+
+def squash(parts, y0=17.3, k=.74):
+    """Lowers everything above `y0`, so that the whole tower fits the frame."""
+    f = lambda y: y if y < y0 else y0 + (y - y0) * k    # noqa: E731
+    for p in parts:
+        if p['shape'] == 'box':
+            c, h = p['pos'][1], p['size'][1]
+            a, b = f(c - h / 2), f(c + h / 2)
+            p['pos'][1], p['size'][1] = round((a + b) / 2, 3), round(b - a, 3)
+        elif p['shape'] in ('cylinder', 'gable'):
+            c, h = p['pos'][1], p['height'] if p['shape'] == 'cylinder' else p['size'][1]
+            p['pos'][1] = round(f(c), 3)
+            if p['shape'] == 'cylinder':
+                p['height'] = round(f(c + h) - f(c), 3)
+            else:
+                p['size'][1] = round(f(c + h) - f(c), 3)
+        elif p['shape'] == 'sphere':
+            p['pos'][1] = round(f(p['pos'][1]), 3)
+        elif p['shape'] == 'beam':
+            p['from'][1], p['to'][1] = round(f(p['from'][1]), 3), round(f(p['to'][1]), 3)
+    return parts
+
+
+def parapet(x, z0, z1):
+    """Cast-iron parapet: dark blue panels, white uprights, one red tube."""
+    n = max(2, round((z1 - z0) / 3))
+    st, m = (z1 - z0) / n, (z0 + z1) / 2
+    return [box(x, .15, m, .22, 1.5, z1 - z0, '#1D3E6E', '#2C62B4', .4), rep(slab(x, -.7, z0 + st / 2, .5, 1.75, .3, '#D8EAFB', '#8CB8E8', .7), n, [0, 0, st]),
+            box(x, .98, m, .5, .16, z1 - z0, '#D8EAFB', '#8CB8E8', .9), box(x, 1.16, m, .26, .14, z1 - z0, RED, RED, 2.0),
+            box(x, -.75, m, .6, .3, z1 - z0, '#D8EAFB', '#8CB8E8', 1.0)]
 
 
 def bridge_tower(zc):
-    """65 m Gothic tower; the road runs through its arch (y = 0 is the deck)."""
+    """Gothic tower; the road runs through its arch (y = 0 is the deck)."""
     P = [mk('prism', '#5D6470', FOG, .12, points=[[-20, zc - 10], [20, zc - 10], [28, zc], [20, zc + 10], [-20, zc + 10], [-28, zc]], y0=-10, y1=-1.5),
          mk('prism', FOG, FOG, 1.7, points=[[-20.3, zc - 10.3], [20.3, zc - 10.3], [28.4, zc], [20.3, zc + 10.3], [-20.3, zc + 10.3], [-28.4, zc]], y0=-2.1, y1=-1.7),
          mk('arch', PORT, PORT_GLOW, .42, pos=[0, -1.4, zc], size=[23.6, 19, 16], opening=[14.8, 13.6], seg=12),
@@ -538,7 +630,10 @@ def bridge_tower(zc):
                   beam((x + 2.55 * sx, 0, z + 1.1 * sz), (x + 2.55 * sx, 40, z + 1.1 * sz), .22, FOG, '#58C8FF', 2.6)]
             for y in (9, 17.4, 26.4, 35.4):
                 P.append(cyl(x, y, z, 2.95, .55, PORT, PORT_GLOW, 1.1, seg=8))
-    return P
+    for s in (-1, 1):                                   # buttress strips give the walls depth
+        for x in (-7.9, -2.6, 2.6, 7.9):
+            P.append(slab(x, 18, zc + 7.5 * s, .7, 18, .5, PORT, PORT_GLOW, .6))
+    return squash(P)
 
 
 def tower_bridge():
@@ -546,24 +641,25 @@ def tower_bridge():
     P = bridge_tower(0) + bridge_tower(SPAN)
     # high level walkways
     z0, z1 = 7.6, SPAN - 7.6
-    n = 11
+    n = 13
     st = (z1 - z0) / n
-    for x in (-5.4, 5.4):
-        P += [box(x, 29.4, SPAN / 2, 3.8, .7, z1 - z0, STEEL, STEEL_GLOW, .7), box(x, 34.6, SPAN / 2, 4.2, .6, z1 - z0, STEEL, STEEL_GLOW, .8),
-              box(x, 32, SPAN / 2, 3.0, 4.0, z1 - z0, '#24405E', '#4FA8FF', .55)]
+    for x in (-7.4, 7.4):
+        P += [box(x, 25.8, SPAN / 2, 3.8, .6, z1 - z0, STEEL, STEEL_GLOW, .5), box(x, 30.6, SPAN / 2, 4.2, .6, z1 - z0, STEEL, STEEL_GLOW, .6),
+              box(x, 28.2, SPAN / 2, 3.0, 4.2, z1 - z0, '#1C3450', '#3F8FE8', .35),
+              rep(box(x, 25.45, z0 + st / 2, 3.6, .2, .35, '#D8EAFB', '#A8D8FF', 1.0), n, [0, 0, st])]
         for dx, col in ((-2.05, RED), (2.05, ROYAL)):
-            P += [box(x + dx, 29.0, SPAN / 2, .3, .35, z1 - z0, col, col, 2.6), box(x + dx, 35.0, SPAN / 2, .3, .35, z1 - z0, WHITE, WHITE, 2.2)]
+            P += [box(x + dx, 25.4, SPAN / 2, .26, .3, z1 - z0, col, col, 2.6), box(x + dx, 31, SPAN / 2, .26, .3, z1 - z0, WHITE, WHITE, 1.6)]
             for i in range(n):
                 a, b = z0 + st * i, z0 + st * (i + 1)
-                P += [beam((x + dx, 29.6, a), (x + dx, 34.4, b), .3, '#D8EAFB', '#A8D8FF', 1.3),
-                      beam((x + dx, 34.4, a), (x + dx, 29.6, b), .3, '#D8EAFB', '#A8D8FF', 1.3),
-                      beam((x + dx, 29.6, a), (x + dx, 34.4, a), .3, '#D8EAFB', '#A8D8FF', 1.0)]
+                P += [beam((x + dx, 26, a), (x + dx, 30.4, b), .3, '#D8EAFB', '#A8D8FF', 1.1),
+                      beam((x + dx, 30.4, a), (x + dx, 26, b), .3, '#D8EAFB', '#A8D8FF', 1.1),
+                      beam((x + dx, 26, a), (x + dx, 30.4, a), .3, '#D8EAFB', '#A8D8FF', .9)]
     # suspended side spans: two stiffened chains each side, both banks
     for zt, d in ((0, -1), (SPAN, 1)):
         a, low, end = 8.2, 55.0, SIDE
 
         def top(t):
-            return 3.4 + 21 * ((low - t) / (low - a)) ** 2 if t < low else 3.4 + 9.5 * ((t - low) / (end - low)) ** 1.7
+            return 3.4 + 18.6 * ((low - t) / (low - a)) ** 2 if t < low else 3.4 + 9.5 * ((t - low) / (end - low)) ** 1.7
 
         def bot(t):
             m = math.sin(math.pi * (t - a) / (low - a)) if t < low else math.sin(math.pi * (t - low) / (end - low)) * .5
@@ -577,8 +673,7 @@ def tower_bridge():
                 if i % 2 == 0:
                     P.append(beam((x, -.6, zt + d * t), (x, max(.7, bot(t)), zt + d * t), .2, STEEL, STEEL_GLOW, .8))
             m = zt + d * (8.2 + end) / 2
-            P += [box(x * .9, .2, m, .5, 1.9, end - 8.2, '#2F62A8', '#3C86E8', .7), box(x * .9, 1.25, m, .6, .22, end - 8.2, RED, RED, 2.0),
-                  box(x * .9, -.7, m, .7, .25, end - 8.2, WHITE, WHITE, 1.5)]
+            P += parapet(x * .9, m - (end - 8.2) / 2, m + (end - 8.2) / 2)
         # abutment gateway
         g = zt + d * (end + 2.5)
         P += [mk('arch', PORT, PORT_GLOW, .42, pos=[0, -1.4, g], size=[22.6, 14.6, 7], opening=[14.8, 12.4], seg=10),
@@ -591,14 +686,15 @@ def tower_bridge():
     # bascules: curved undersides and (beyond the finish) the road onwards
     for x in (-5.6, 5.6):
         for zt, d in ((0, 1), (SPAN, -1)):
-            q = [(9.5 + 30.5 * i / 7) for i in range(8)]
-            f = lambda t: -7.4 + 5.6 * math.sin(math.pi / 2 * (t - 9.5) / 30.5)  # noqa: E731
+            half = SPAN / 2 - 10
+            q = [(9.5 + half * i / 7) for i in range(8)]
+            f = lambda t: -7.4 + 5.6 * math.sin(math.pi / 2 * (t - 9.5) / half)  # noqa: E731
             P += [beam((x, f(t), zt + d * t), (x, f(u), zt + d * u), .7, STEEL, STEEL_GLOW, 1.1) for t, u in zip(q, q[1:])]
             P += [beam((x, f(t), zt + d * t), (x, -1, zt + d * t), .3, STEEL, STEEL_GLOW, .7) for t in q[:-1]]
-        P += [box(x * 1.24, .15, SPAN / 2, .5, 1.7, SPAN - 17, '#2F62A8', '#3C86E8', .7), box(x * 1.24, 1.1, SPAN / 2, .6, .22, SPAN - 17, RED, RED, 2.0),
-              box(x * 1.24, -.75, SPAN / 2, .7, .25, SPAN - 17, WHITE, WHITE, 1.5)]
-    P += [box(0, -.62, 30 + (SPAN + SIDE + 6 - 30) / 2, 13.4, 1.1, SPAN + SIDE + 6 - 30, '#243248', FOG, .1),
-          rep(box(0, -.04, 34, .3, .08, 3, WHITE, WHITE, .9), 21, [0, 0, 6.2]), box(0, -.03, SPAN / 2, 12.8, .1, .5, AMBER, AMBER, 2.2)]
+        P += parapet(x * 1.27, 8.2, SPAN - 8.2)
+    a, b = END - .5, SPAN + SIDE + 6
+    P += [box(0, -.62, (a + b) / 2, 13.4, 1.1, b - a, '#1B2638'), rep(box(0, -.04, a + 4, .3, .08, 3, WHITE, WHITE, .9), 24, [0, 0, 6.2]),
+          box(0, -.03, SPAN / 2, 12.8, .1, .5, AMBER, AMBER, 2.2)]
     return P
 
 
@@ -657,7 +753,7 @@ def street_dressing(rt, proj):
     def belisha(s, lat):
         """Zebra-crossing beacon: striped pole, amber globe."""
         P = [post(s, lat, .5 * i, .09, .5, '#14161C' if i % 2 else WHITE, None if i % 2 else WHITE, 0 if i % 2 else 1.0) for i in range(6)]
-        return P + [orb(s, lat, 3.3, .42, '#FFB020', '#FFA21A', 3.0, 8, 6)]
+        return P + [orb(s, lat, 3.3, .42, '#FFB020', '#FFA21A', 2.2, 14, 9)]
 
     def zebra(s):
         P = [xbox(s, -5.4 + 1.8 * i, .02, .9, .03, 4.2, WHITE, WHITE, .55) for i in range(7)]
@@ -683,10 +779,11 @@ def street_dressing(rt, proj):
             P.append(xbox(s, l, yy - .85, .14, .8, .03, c, c, 1.5, top=6))
         return P
 
-    def globe_lamp(s, lat, hgt=4.6, col='#1A2230'):
-        """Embankment lamp: cast-iron standard, crown and opal globe."""
-        return [post(s, lat, 0, .5, .9, col, FOG, .2, top=.3, seg=8), post(s, lat, .9, .14, hgt - .9, col, FOG, .25), ball(*at(s, lat, 1.35), (.34, .5, .34), col, FOG, .3),
-                post(s, lat, hgt, .26, .16, '#C99A3A', '#FFC14A', 1.2), orb(s, lat, hgt + .55, .5, '#FFF3D6', '#FFEBC0', 2.8, 7, 5)]
+    def globe_lamp(s, lat, hgt=4.6, col='#2B3546'):
+        """Embankment lamp: cast-iron standard with an opal globe."""
+        return [post(s, lat, 0, .42, .7, col, top=.26, seg=8), post(s, lat, .7, .11, hgt - .7, col), post(s, lat, 1.5, .2, .18, col, seg=8),
+                post(s, lat, hgt - .5, .12, .5, col, top=.3, seg=8), post(s, lat, hgt, .3, .1, '#C99A3A', '#FFC14A', 1.0, seg=8),
+                orb(s, lat, hgt + .5, .4, '#FFF3D6', '#FFDDA0', 1.9, 10, 7)]
 
     out = []
 
@@ -730,9 +827,9 @@ def street_dressing(rt, proj):
         P.append(box(round(q[0], 2), 2.5, round(q[2], 2), 19.5, 5.0, 3.4, '#6A6F78', FOG, .16, yaw=yaw(s)))
         for side in (-1, 1):
             P += [post(s, 7.7 * side, -1, .55, 2.6, '#6A6F78', FOG, .25, seg=8), post(s, 7.7 * side, 1.6, .16, 3.0, G, Gg, .5),
-                  orb(s, 7.7 * side, 5.5, .46, '#FFF3D6', '#FFEBC0', 2.8, 7, 5)]
+                  orb(s, 7.7 * side, 5.5, .46, '#FFF3D6', '#FFDDA0', 1.9, 10, 6)]
             for ds in (-1, 1):
-                P += [ln(s, 7.7 * side, 3.7, s + ds, 7.7 * side, 4.2, .12, G, Gg, .5), orb(s + ds, 7.7 * side, 4.7, .36, '#FFF3D6', '#FFEBC0', 2.8)]
+                P += [ln(s, 7.7 * side, 3.7, s + ds, 7.7 * side, 4.2, .12, G, Gg, .5), orb(s + ds, 7.7 * side, 4.7, .36, '#FFF3D6', '#FFDDA0', 1.9, 10, 6)]
     for i in range(int((b - a) / 10)):
         s = a + 5 + 10 * i
         for side in (-1, 1):
@@ -773,6 +870,14 @@ def street_dressing(rt, proj):
                 u = (m + ds - s0 - 8 * st) / (2 * st)
                 P.append(post(m + ds, 11.2 + 4.6 * (1 - u * u), 6, .75, 17, '#D8CFBC', '#FFE3B0', .8, seg=8))
             P.append(xbox(m, 14, 0, 7.4, 6, st + .1, '#A79C86', '#FFE3B0', .35))
+    for s, d in ((s0, -.25), (s1, .25)):                # end elevations
+        for j in range(6):
+            x = 13 + 4.1 * j
+            P.append(xbox(s + d, x, .8, 2.6, 4.0, .4, '#5A3F18', '#FFC97A', 1.4))
+            for y, h in ((7.2, 3.6), (12.4, 3.6), (17.4, 3.0), (21.6, 2.2)):
+                P.append(xbox(s + d, x, y, 1.9, h, .4, '#5A3F18', '#FFC97A', 1.1))
+            P.append(xbox(s + d * 1.6, x + 2.05, 6, .7, 19, .5, '#A79C86', '#FFE3B0', .55))
+        P.append(xbox(s + d, 23.3, 5.6, 26, .5, .7, '#A79C86', '#FFE3B0', 1.1))
     m = s0 + 8 * st
     P += [xbox(m, 30, 35.9, 9, 5, 9, '#A79C86', '#FFE3B0', .8), xbox(m, 30, 40.9, 7, 3, 7, '#FFE9B8', WARM, 1.5), xbox(m, 30, 43.9, 7.6, 10, 7.6, '#2C4460', '#4F9BE0', .55, top=.05)]
     add('county_hall', 'County Hall', (s0 + s1) / 2, P)
@@ -793,6 +898,27 @@ def street_dressing(rt, proj):
                 col = ('#19FF7A', '#FFB020', '#FF1530')[on]
                 P.append(orb(s - .62, x, 7.75 + .85 * on, .32, col, col, 3.0, 8, 4))
     add('signals', 'Railway signals', S(*WATERLOO_EAST[4]), P, label=False)
+
+    # ---- the slow lines: a second brick viaduct alongside, a commuter train held at its signal
+    P = []
+    s0, n = S(51.50389, -0.1105), 25
+    for i in range(n):
+        m = s0 + 12 * (i + .5)
+        q = at(m, 11.4)
+        y = q[1]
+        P += [mk('arch', BRICK, BRICK_GLOW, .16, pos=[round(q[0], 2), 0, round(q[2], 2)], size=[12.05, round(y - .9, 2), 7.4], opening=[8.4, round(y - 2.2, 2)], yaw=round(yaw(m) + 90, 2)),
+              xbox(m, 11.4, -.9, 7.8, .9, 12.05, '#2A3140'), xbox(m, 15.2, 0, .4, 1.0, 12.05, BRICK, BRICK_GLOW, .2)]
+        P += [xbox(m, 11.4 + d, 0, .12, .16, 12.05, '#8C97A8', FOG, .3) for d in (-.75, .75)]
+    for i in range(12):
+        m = s0 + 20 + 20.6 * i
+        P += [xbox(m, 11.4, .5, 2.8, 1.0, 20, '#2A57C4', ROYAL, .5), xbox(m, 11.4, 1.5, 2.8, 2.4, 20, '#D9E2F0', FOG, .3), xbox(m, 11.4, 3.9, 2.5, .3, 20, '#6E7B92', FOG, .2)]
+        for j in range(7):
+            P.append(xbox(m - 8.1 + 2.7 * j, 11.4, 2.05, 2.88, 1.0, 1.7, '#FFE6AE', WARM, 1.5))
+        for d in (-4.6, 4.6):
+            P.append(xbox(m + d, 11.4, .9, 2.9, 2.6, .9, '#FFC21F', '#FFC21F', .55))
+    P += [xbox(s0 + 9.8, 11.4, .5, 2.7, 3.3, .5, '#FFC21F', '#FFC21F', .8), xbox(s0 + 9.5, 11.4, 2.2, 2.2, 1.0, .3, '#1A2433', FOG, .4)]
+    P += [orb(s0 + 9.5, 11.4 + d, 1.2, .2, RED, '#FF1530', 2.6, 8, 5) for d in (-.95, .95)]
+    add('slow_lines', 'Slow lines', s0 + 150, P, label=False)
 
     # ---- Union Street: bunting, zebra crossings, kiosks, post boxes
     P = []
@@ -841,7 +967,11 @@ def street_dressing(rt, proj):
         for side in (-1, 1):
             P += [xbox(m, 14.4 * side, 0, 8.6, 21, t - s + .05, '#9C7F5A', '#E0A860', .16), xbox(m, 14.4 * side, 21, 9.4, .7, t - s + .05, '#C8B48C', GOLD, .8)]
             for y in (.6, 6.0, 10.6, 15.2):
-                P.append(xbox(m, 10.02 * side, y, .25, 4.2 if y < 1 else 3.0, (t - s) * .56, '#5A3F18', '#FFC97A', 1.35))
+                hh = 4.2 if y < 1 else 3.0
+                P += [xbox(m, 10.02 * side, y, .25, hh, (t - s) * .56, '#5A3F18', '#FFB65C', 1.0),
+                      xbox(m, 9.95 * side, y + hh * .62, .3, .16, (t - s) * .56, '#4A3420'), xbox(m, 10.0 * side, y - .3, .5, .3, (t - s) * .62, '#C8B48C', GOLD, .5)]
+            for k in (-.1, .1):
+                P.append(xbox(m + (t - s) * k, 9.95 * side, .6, .3, 17.6, .14, '#4A3420'))
             P.append(xbox(m, 10.0 * side, 5.2, .5, .3, t - s, RED, RED, 1.8))
     add('hays_galleria', "Hay's Galleria", (g0 + g1) / 2, P)
     return out
@@ -986,20 +1116,20 @@ LEGS = [
     # invented: 150 m ramp over Potters Fields Park onto the southern approach
     dict(name='Tower Bridge', mode='line', mix=['traffic', 'gauntlet'], height=10, deck='bridge', ramp=130, shield='A100',
          via=[(51.50505, -0.0781), (51.50432, -0.0771), (51.50389, -0.07687), (51.50392, -0.07643), (51.50421, -0.07624),
-              (51.50513, -0.07562), (51.50542, -0.07543)]),
+              (51.50513, -0.07562), (51.50538, -0.07546)]),
 ]
 
 LANDMARKS = [
     # the first five appear on the city card
     dict(id='elizabeth_tower', name='Big Ben', at=(51.50070, -0.12457), yaw=-6, scale=1.12, parts=elizabeth_tower()),
-    dict(id='london_eye', name='London Eye', at=(51.50334, -0.11968), yaw=201, parts=london_eye()),
+    dict(id='london_eye', name='London Eye', at=(51.50334, -0.11968), yaw=201, scale=.85, parts=london_eye()),
     dict(id='shard', name='The Shard', at=(51.50445, -0.08640), yaw=37, parts=shard()),
     dict(id='hms_belfast', name='HMS Belfast', at=(51.50657, -0.08131), yaw=253, parts=hms_belfast()),
     dict(id='tower_bridge', name='Tower Bridge', along=SOUTH_TOWER, on_deck=True, parts=tower_bridge()),
     dict(id='parliament', name='Palace of Westminster', at=(51.49940, -0.12461), yaw=-7, parts=palace()),
     dict(id='south_bank_lion', name='South Bank Lion', at=(51.50108, -0.11945), yaw=-95, parts=south_bank_lion()),
     dict(id='cinema_drum', name='Cinema Drum', at=(51.50482, -0.11363), yaw=0, parts=cinema_drum()),
-    dict(id='waterloo', name='Waterloo Station', at=(51.50245, -0.11400), yaw=137, parts=waterloo_station(), label=False),
+    dict(id='waterloo', name='Waterloo Station', at=(51.50279, -0.11314), yaw=137, parts=waterloo_station(), label=False),
     dict(id='rail_overpass', name='Thameslink Overpass', along=(51.50364, -0.10215), yaw=20, parts=rail_overpass(), label=False),
     dict(id='bankside', name='Bankside Chimney', at=(51.50757, -0.09935), yaw=-5, parts=bankside_chimney()),
     dict(id='cathedral', name='Southwark Cathedral', at=(51.50612, -0.08959), yaw=69, parts=cathedral()),
@@ -1074,7 +1204,30 @@ def prepare():
     wps, _ = citylib.build_route(CITY, osm, proj)
     rt = bl.Route(wps)
     CITY['landmarks'] = LANDMARKS + street_dressing(rt, proj)
+    for lm in CITY['landmarks']:
+        grade(lm['parts'])
+    for v in CITY['vehicles'] + [CITY['carriage']]:
+        for p in v['parts']:
+            if p.get('emissive') == WARM:               # amber panes, not white ones
+                p.update(emissive='#FFAE48', glow=round(p['glow'] * .6, 3))
     grid = bl.Grid([[(w['x'], w['z']) for w in wps]], 40)
+    # clear buildings under a landmark's own (turned) outline; the kit would
+    # clear the whole axis-aligned box, a big hole around Waterloo
+    boxes = []
+    for lm in LANDMARKS:
+        if 'at' in lm:
+            q = [v for _, f in citylib.expand(lm['parts']) for v in f]
+            k, yw = lm.get('scale', 1.0), math.radians(lm['yaw'])
+            boxes.append((proj.ll(*lm['at']), math.cos(yw), math.sin(yw), k * min(v[0] for v in q) - 3, k * max(v[0] for v in q) + 3,
+                          k * min(v[2] for v in q) - 3, k * max(v[2] for v in q) + 3))
+            lm['keep_buildings'] = True
+
+    def under(x, z):
+        for (px, pz), c, sn, x0, x1, z0, z1 in boxes:
+            dx, dz = x - px, z - pz
+            if x0 < dx * c - dz * sn < x1 and z0 < dx * sn + dz * c < z1:
+                return True
+        return False
     skip = set()
     for e in osm:
         t = e.get('tags', {})
@@ -1083,6 +1236,9 @@ def prepare():
         for r in citylib.rings_of(e):
             g = [proj.g(p) for p in r]
             cx, cz = sum(p[0] for p in g) / len(g), sum(p[1] for p in g) / len(g)
+            if under(cx, cz) or sum(under(*p) for p in g) > len(g) * .4:
+                skip.add(e['id'])
+                continue
             if min(grid.dist(*p, 160) for p in g) > 125:
                 try:
                     tall = float(str(t.get('height', 0)).split()[0]) >= 60 or float(t.get('building:levels', 0)) >= 18

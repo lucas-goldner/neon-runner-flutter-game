@@ -279,6 +279,7 @@ class OsmCity {
           u0: ua, u1: ub, v0: -y0 / 22, v1: -y1 / 22);
     }
 
+    final roofs = MeshBuf();
     void extrude(MeshBuf b, List<XZ> pts0, double h) {
       final pts = List<XZ>.from(pts0);
       if (pts.length > 3 &&
@@ -299,12 +300,15 @@ class OsmCity {
         wallQuad(b, a.x, a.z, c.x, c.z, 0, h, dz / len * sg, -dx / len * sg);
       }
       final tris = triangulatePolygon([for (final q in pts) ...[q.x, q.z]]);
-      final base = b.vertexCount;
+      // The demo wraps its facades over the roofs too; the new cities, seen from
+      // above in every sky drop, get plain ones.
+      final cap = level.isTokyo ? b : roofs;
+      final base = cap.vertexCount;
       for (final q in pts) {
-        b.vertex(vm.Vector3(q.x, h, q.z), vm.Vector3(0, 1, 0), q.x * 0.04, q.z * 0.04);
+        cap.vertex(vm.Vector3(q.x, h, q.z), vm.Vector3(0, 1, 0), q.x * 0.04, q.z * 0.04);
       }
       for (int i = 0; i + 2 < tris.length; i += 3) {
-        b.tri(base + tris[i], base + tris[i + 1], base + tris[i + 2]);
+        cap.tri(base + tris[i], base + tris[i + 1], base + tris[i + 2]);
       }
     }
 
@@ -445,6 +449,7 @@ class OsmCity {
       // ignore: avoid_print
       print('BOUNDS ${bounds.map((b) => b.map((v) => v.toStringAsFixed(1)).join(',')).join(';')}');
     }
+    add(roofs, pbr(hexColor('#232C3E'), emissive: hexColor('#0C1220'), roughness: 0.92), 'OsmPlainRoofs');
     add(towers, mat(tw, (fac['tower'] as String?) ?? '#9AB4DC', win ?? '#A8CEFF', 0.78, 0.3), 'OsmSkyscrapers230m');
     add(mids, mat(cm, (fac['mid'] as String?) ?? '#90A8CC', win ?? '#CFE2FF', 0.66, 0.22), 'OsmCommercialMidrise');
     add(lows, mat(lo, (fac['low'] as String?) ?? '#8EA2C2', win ?? '#FFE0B2', 0.58, 0.14), 'OsmShibuyaBlocks');

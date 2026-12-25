@@ -24,7 +24,7 @@
   "subtitle": "Broadway → Brooklyn Bridge → DUMBO",
   "blurb": "Ticker tape, a runaway El and a sprint through the stone arches over the East River.",
   "accent": "#FFC629",
-  "lengthM": 3433
+  "lengthM": 3436
  },
  {
   "id": "london",
@@ -33,7 +33,7 @@
   "subtitle": "Big Ben → London Eye → Tower Bridge",
   "blurb": "Drop in at Big Ben, sprint under the Eye, ride the brick viaducts past the Shard and storm Tower Bridge.",
   "accent": "#FF2B47",
-  "lengthM": 4183
+  "lengthM": 4178
  },
  {
   "id": "berlin",
@@ -42,7 +42,7 @@
   "subtitle": "Brandenburger Tor → Museumsinsel → Alexanderplatz",
   "blurb": "Sprint through the Gate, ride the pink pipes over Unter den Linden and light up the TV tower.",
   "accent": "#FFD400",
-  "lengthM": 3361
+  "lengthM": 3508
  },
  {
   "id": "rome",

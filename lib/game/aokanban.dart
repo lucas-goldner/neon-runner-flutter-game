@@ -210,6 +210,9 @@ class AoKanbanFace {
               fontFamily: 'Inter', fontSize: fs0, fontWeight: FontWeight.w900, color: textCol, height: 1)),
       textDirection: TextDirection.ltr,
     )..layout();
+    // Longer codes (A200, SS3) shrink to fit the plate.
+    final fit = math.min(1.0, i * (a == '305' || a == 'LOOP' ? 1.2 : 0.8) / tp.width);
+    c.scale(fit);
     tp.paint(c, Offset(-tp.width / 2, -tp.height / 2 + (a == '246' ? -i * 0.04 : 0)));
     c.restore();
   }

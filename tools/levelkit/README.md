@@ -94,7 +94,8 @@ dict(id='gate', name='Gate', along=(lat, lon), yaw=0, on_deck=False, parts=[...]
 
 Part keys: `shape`, `color` (night-time base colour), optional `emissive` +
 `glow` (0..3, light it up: this is a neon game), `rough`, `metal`, `alpha`
-(< 1 = glass). Local frame: x right, y up, z forward, origin on the ground.
+(< 1 = glass). Local frame: y up, z forward, x to the LEFT when looking along +z
+(right-handed), origin on the ground.
 
 | shape | keys |
 | --- | --- |

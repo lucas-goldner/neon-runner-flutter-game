@@ -193,7 +193,9 @@ class ShibuyaWorld {
     _add(
         asphalt,
         // roughness 1 x puddle map (A/B'd against the demo at 320/410).
-        pbr(hexColor('#111C2D'), emissive: hexColor('#08101E', 0.24), roughness: 1.0, metallic: 1.0)
+        // Seen from the cities' elevated tracks the demo's metallic sheen turns
+        // open ground snow-white, so there it is plain dark tarmac.
+        pbr(hexColor('#111C2D'), emissive: hexColor('#08101E', 0.24), roughness: 1.0, metallic: level.isTokyo ? 1.0 : 0.0)
           ..metallicRoughnessTexture = tex.wetAsphalt
           // world-space puddle map: one texture spans the whole plane
           ..metallicRoughnessTextureTransform = fs.TextureTransform(scale: vm.Vector2.all(72 / 1180))
@@ -203,9 +205,7 @@ class ShibuyaWorld {
           ..normalTextureTransform = fs.TextureTransform(scale: vm.Vector2.all(72 / (1180 / 280)))
           // three.js envMapIntensity .24 has no per-material twin here; specular
           // .5 matches the demo's ground reflections best (A/B'd at 320/680 m).
-          // Seen from the cities' elevated tracks that sheen turns open ground
-          // snow-white, so it is toned down there.
-          ..specular = level.isTokyo ? 0.5 : 0.2,
+          ..specular = 0.5,
         'ShibuyaMirrorWetAsphalt');
 
     // DarkModeGoogleMapsGround overlay; fades out during the sky drop.
@@ -611,19 +611,19 @@ class ShibuyaWorld {
   /// Instanced low-poly trees filling the OSM park / forest polygons along
   /// the Shinjuku extension (Meiji Jingu forest, Yoyogi, Shinjuku Gyoen),
   /// so the Yamanote viaduct runs past a dark woodland instead of a void.
+  static bool insidePolygon(List<XZ> poly, double x, double z) {
+    var c = false;
+    for (int i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      final a = poly[i], b = poly[j];
+      if ((a.z > z) != (b.z > z) && x < (b.x - a.x) * (z - a.z) / (b.z - a.z) + a.x) c = !c;
+    }
+    return c;
+  }
+
   void _parkTrees() {
     final parks = level.overview['parks'] as List<dynamic>? ?? const [];
     final rnd = mulberry32(20261224);
     final trunks = <vm.Matrix4>[], crowns = <vm.Matrix4>[];
-    bool inside(List<XZ> poly, double x, double z) {
-      var c = false;
-      for (int i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-        final a = poly[i], b = poly[j];
-        if ((a.z > z) != (b.z > z) && x < (b.x - a.x) * (z - a.z) / (b.z - a.z) + a.x) c = !c;
-      }
-      return c;
-    }
-
     // Landmark footprints and the lines of sight to them stay treeless.
     final keep = [
       for (final k in level.meta['treeClear'] as List<dynamic>? ?? const [])
@@ -656,7 +656,7 @@ class ShibuyaWorld {
         for (double x = x0; x <= x1; x += step) {
           final jx = x + (rnd() - 0.5) * step * 0.9, jz = z + (rnd() - 0.5) * step * 0.9;
           final k = rnd(), hgt = 9 + rnd() * 13;
-          if (!inside(poly, jx, jz) || clearOf(jx, jz)) continue;
+          if (!insidePolygon(poly, jx, jz) || clearOf(jx, jz)) continue;
           final d = _routeDistXZ(jx, jz);
           if (d < 12.5 || d > 190) continue;
           final r = 3.2 + k * 3.4;
@@ -988,6 +988,21 @@ class ShibuyaWorld {
       if (hs.isNotEmpty) tall = ((hs[(hs.length * 0.985).floor()] - 12) / 75).clamp(0.12, 1.0);
       r0 = math.sqrt(math.pow(d('maxX') - ox, 2) + math.pow(d('maxZ') - oz, 2)) + 40;
     }
+    // No towers in a river, nor where it runs on past the edge of the map.
+    final rivers = [for (final w in level.water) ShibuyaLevel.pts(w)];
+    bool inRiver(double x, double z) {
+      if (rivers.isEmpty) return false;
+      final bb = level.meta['worldBounds'] as Map<String, dynamic>;
+      double d(String k) => (bb[k] as num).toDouble();
+      final qx = x.clamp(d('minX') + 3, d('maxX') - 3), qz = z.clamp(d('minZ') + 3, d('maxZ') - 3);
+      for (final p in rivers) {
+        for (final (ex, ez) in const [(0, 0), (28, 0), (-28, 0), (0, 28), (0, -28)]) {
+          if (insidePolygon(p, qx + ex, qz + ez)) return true;
+        }
+      }
+      return false;
+    }
+
     for (int e = 0; e < 96; e++) {
       final t = e / 96 * math.pi * 2 + (rnd() - 0.5) * 0.035;
       final r = r0 + rnd() * 145;
@@ -997,6 +1012,7 @@ class ShibuyaWorld {
       // Inside the Shinjuku extension the real OSM city stands here: keep
       // the ring out of the route corridor (the RNG sequence is unchanged).
       if ((!level.isTokyo || cz < -250) && _routeDistXZ(cx, cz) < 140) continue;
+      if (inRiver(cx, cz)) continue;
       // box rotated by -t about Y (three.js rotateY(-t))
       final ca = math.cos(-t), sa = math.sin(-t);
       XZ c(double lx, double lz) => XZ(cx + lx * ca + lz * sa, cz - lx * sa + lz * ca);
