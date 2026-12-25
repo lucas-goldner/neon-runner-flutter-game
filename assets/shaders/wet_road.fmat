@@ -1,0 +1,114 @@
+// Rain-soaked tarmac: puddles mirror the city (planar reflection), damp
+// stretches smear it into long vertical streaks, and drops ring the puddles.
+material {
+  name: "WetRoad",
+  shading_model: lit,
+  blending: opaque,
+  culling: none,
+  engine_inputs: [planar_reflection],
+  parameters: [
+    { type: vec3, name: tint, default: [0.012, 0.016, 0.024] },
+    { type: vec3, name: sheen, default: [0.05, 0.08, 0.16] },
+    { type: float, name: wetness, default: 0.6 },
+    { type: float, name: rain, default: 1 },
+    { type: float, name: mirror, default: 1 },
+    { type: float, name: plane_y, default: 0 },
+  ],
+}
+
+fragment {
+  highp float Hash(highp vec2 p) {
+    highp vec3 q = fract(vec3(p.xyx) * 0.1031);
+    q += dot(q, q.yzx + 33.33);
+    return fract((q.x + q.y) * q.z);
+  }
+
+  highp float Noise(highp vec2 p) {
+    highp vec2 i = floor(p);
+    highp vec2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(Hash(i), Hash(i + vec2(1.0, 0.0)), f.x),
+               mix(Hash(i + vec2(0.0, 1.0)), Hash(i + vec2(1.0, 1.0)), f.x), f.y);
+  }
+
+  // Slope of one expanding ring per cell, offset in time by the cell's hash.
+  highp vec2 Drops(highp vec2 p, float t) {
+    highp vec2 cell = floor(p);
+    float h = Hash(cell);
+    float age = fract(t + h);
+    highp vec2 c = vec2(0.3) + 0.4 * vec2(Hash(cell + 7.1), Hash(cell + 19.7));
+    highp vec2 d = fract(p) - c;
+    float r = length(d);
+    float front = r - age * 0.42;
+    float ring = sin(front * 58.0) * smoothstep(0.075, 0.0, abs(front)) * (1.0 - age) * (1.0 - age);
+    return d / max(r, 0.02) * ring;
+  }
+
+  vec3 Mirror(highp vec2 uv) {
+    return min(texture(planar_reflection, clamp(uv, vec2(0.002), vec2(0.998))).rgb, vec3(12.0));
+  }
+
+  void Surface(inout MaterialInputs material) {
+    highp vec3 wp = GetWorldPosition();
+    highp vec2 p = wp.xz;
+    highp float dist = length(v_viewvector);
+    float near = 1.0 - smoothstep(10.0, 42.0, dist);
+    float mid = 1.0 - smoothstep(60.0, 260.0, dist);
+
+    // puddles: broad basins broken up by finer noise
+    float basin = Noise(p * 0.085) * 0.55 + Noise(p * 0.23 + 13.7) * 0.3 + Noise(p * 0.71 + 5.3) * 0.15;
+    float w = material_params.wetness;
+    float puddle = smoothstep(0.66 - 0.34 * w, 0.78 - 0.34 * w, basin) * step(0.01, w);
+
+    // tarmac: aggregate up close, wear and patches further out
+    float grit = mix(0.5, Noise(p * 34.0) * 0.6 + Noise(p * 71.0) * 0.4, near);
+    float wear = Noise(p * 0.9 + 31.0) * 0.5 + Noise(p * 3.1) * 0.5;
+    vec3 albedo = material_params.tint * (0.62 + 0.5 * wear) * (0.55 + 0.9 * grit);
+    albedo *= mix(1.0, 0.45, puddle * mid);
+
+    highp vec2 slope = vec2(0.0);
+    if (near > 0.0 && material_params.rain > 0.0) {
+      float t = GetTime();
+      slope = (Drops(p * 1.35, t * 1.1) + Drops(p * 2.1 + 4.7, t * 1.45 + 0.37) * 0.7) * near * material_params.rain;
+    }
+    highp vec2 chop = vec2(Noise(p * 5.0) - 0.5, Noise(p * 5.0 + 17.0) - 0.5) * (1.0 - puddle) * near;
+
+    float ndv = clamp(GetViewDirection().y, 0.0, 1.0);
+    float grazing = pow(1.0 - ndv, 3.0);
+    float gloss = mix(0.16 + 0.10 * (1.0 - grit), 0.62, puddle) * mix(0.42, 1.0, grazing) * step(0.01, w);
+
+    vec3 refl = material_params.sheen;
+    float live = 0.0;
+    highp vec4 clip = planar_reflection_info.view_projection * vec4(wp, 1.0);
+    if (planar_reflection_info.params.x > 0.5 && clip.w > 0.0) {
+      live = (1.0 - smoothstep(0.35, 1.6, abs(wp.y - material_params.plane_y))) * material_params.mirror;
+    }
+    if (live > 0.001) {
+      highp vec2 uv = vec2(0.5 + 0.5 * clip.x / clip.w, 0.5 - 0.5 * clip.y / clip.w);
+      uv += slope * vec2(0.016, 0.03) + chop * vec2(0.012, 0.05);
+      // damp tarmac smears a light into a long streak, still water keeps it
+      float len = mix(0.15, 0.012, puddle);
+      float jitter = Hash(gl_FragCoord.xy) - 0.5;
+      float side = mix(0.006, 0.0008, puddle);
+      vec3 sum = vec3(0.0);
+      float total = 0.0;
+      for (int i = 0; i < 6; i++) {
+        float k = (float(i) + 0.5 + jitter * 0.9) / 6.0;
+        float q = (k - 0.4) * len;
+        float weight = 1.0 - 0.75 * abs(k - 0.4) / 0.6;
+        sum += Mirror(uv + vec2((float(i) - 2.5) * side * (i % 2 == 0 ? 1.0 : -1.0), q)) * weight;
+        total += weight;
+      }
+      refl = mix(refl * 0.35, sum / total, live);
+    } else {
+      refl *= 0.35;
+    }
+
+    material.base_color = vec4(albedo, 1.0);
+    material.normal = normalize(vec3(-slope.x * 0.5, 1.0, -slope.y * 0.5));
+    material.roughness = mix(0.92, 0.6, puddle);
+    material.metallic = 0.0;
+    material.specular = 0.12;
+    material.emissive = refl * gloss;
+  }
+}

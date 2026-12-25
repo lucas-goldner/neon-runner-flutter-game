@@ -15,6 +15,7 @@ dependencies:
   flutter:
     sdk: flutter
   flutter_scene: ^0.24.3
+  hooks: ^2.2.0
   vector_math: ^2.1.4
 
 dev_dependencies:
@@ -33,6 +34,21 @@ flutter:
     - assets/models/
     - assets/audio/
     - assets/sfx/
+    - flutter_scene_generated/
+    - path: flutter_scene_generated/metal_ios/
+      platforms:
+        - ios
+    - path: flutter_scene_generated/metal_desktop/
+      platforms:
+        - macos
+    - path: flutter_scene_generated/opengl_es_vulkan/
+      platforms:
+        - android
+        - linux
+        - windows
+    - path: flutter_scene_generated/opengl_es/
+      platforms:
+        - web
   fonts:
     - family: Inter
       fonts:

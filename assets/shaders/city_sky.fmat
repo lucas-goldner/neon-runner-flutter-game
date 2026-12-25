@@ -1,0 +1,105 @@
+// The sky over a city: graded dusk or night, drifting clouds lit from below by
+// the streets, stars, and a moon (or low sun) with a halo.
+material {
+  name: "CitySky",
+  shading_model: unlit,
+  blending: opaque,
+  culling: none,
+  parameters: [
+    { type: vec3, name: zenith, default: [0.01, 0.02, 0.07] },
+    { type: vec3, name: middle, default: [0.05, 0.07, 0.22] },
+    { type: vec3, name: horizon, default: [0.35, 0.12, 0.32] },
+    { type: vec3, name: glow, default: [0.9, 0.3, 0.4] },
+    { type: vec3, name: glow_dir, default: [0, 0, 1] },
+    { type: vec3, name: orb_dir, default: [0.74, 0.48, 0.47] },
+    { type: vec3, name: orb_color, default: [1, 0.95, 0.85] },
+    { type: float, name: orb_size, default: 0.03 },
+    { type: float, name: stars, default: 1 },
+    { type: vec3, name: cloud_lit, default: [0.4, 0.25, 0.45] },
+    { type: vec3, name: cloud_dark, default: [0.02, 0.03, 0.08] },
+    { type: float, name: cloud_cover, default: 0.5 },
+    { type: float, name: time, default: 0 },
+  ],
+}
+
+fragment {
+  highp float Hash(highp vec2 p) {
+    highp vec3 q = fract(vec3(p.xyx) * 0.1031);
+    q += dot(q, q.yzx + 33.33);
+    return fract((q.x + q.y) * q.z);
+  }
+
+  highp float Noise(highp vec2 p) {
+    highp vec2 i = floor(p);
+    highp vec2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(Hash(i), Hash(i + vec2(1.0, 0.0)), f.x),
+               mix(Hash(i + vec2(0.0, 1.0)), Hash(i + vec2(1.0, 1.0)), f.x), f.y);
+  }
+
+  highp float Clouds(highp vec2 p) {
+    highp float v = 0.0;
+    float a = 0.5;
+    for (int i = 0; i < 5; i++) {
+      v += a * Noise(p);
+      p = mat2(0.8, -0.6, 0.6, 0.8) * p * 2.07 + 11.3;
+      a *= 0.5;
+    }
+    return v;
+  }
+
+  void Surface(inout MaterialInputs material) {
+    highp vec3 d = normalize(-v_viewvector);
+    float up = max(d.y, 0.0);
+    vec3 col = mix(material_params.horizon, material_params.middle, smoothstep(0.0, 0.24, up));
+    col = mix(col, material_params.zenith, smoothstep(0.16, 0.78, up));
+
+    // afterglow on one side of the horizon
+    highp vec2 side = normalize(d.xz + vec2(1e-5));
+    float toward = max(dot(side, normalize(material_params.glow_dir.xz)), 0.0);
+    col += material_params.glow * pow(toward, 3.0) * exp(-up * 7.0);
+
+    // moon or sun
+    vec3 orb = normalize(material_params.orb_dir);
+    float c = dot(d, orb);
+    float ang = acos(clamp(c, -1.0, 1.0));
+    float size = material_params.orb_size;
+    float disc = smoothstep(size, size * 0.93, ang);
+    vec3 face = material_params.orb_color;
+    if (disc > 0.0) {
+      highp vec2 q = vec2(dot(d, normalize(cross(orb, vec3(0.0, 1.0, 0.0)))), d.y - orb.y) / size;
+      face *= 0.72 + 0.4 * Clouds(q * 1.7 + 3.0);
+    }
+    float halo = exp(-ang * 9.0) * 0.22 + exp(-ang * 34.0) * 0.5;
+
+    float veil = 0.0;
+    if (d.y > 0.015) {
+      highp vec2 p = d.xz / (d.y + 0.16) * 1.15;
+      highp vec2 wind = vec2(0.011, 0.006) * material_params.time;
+      highp float n = Clouds(p + wind);
+      float lo = 0.74 - 0.42 * material_params.cloud_cover;
+      veil = smoothstep(lo, lo + 0.26, n) * smoothstep(0.015, 0.13, d.y);
+      // thin towards the light, bright at the edges, lit from the streets below
+      highp float n2 = Clouds(p + wind + orb.xz * 0.22);
+      float edge = clamp((n - n2) * 2.6 + 0.42, 0.0, 1.0);
+      vec3 cloud = mix(material_params.cloud_dark, material_params.cloud_lit, edge);
+      cloud += material_params.glow * (0.10 + 0.5 * pow(toward, 2.0)) * exp(-up * 3.2) * edge;
+      cloud += material_params.orb_color * halo * 0.35;
+
+      if (material_params.stars > 0.0) {
+        highp vec2 sp = d.xz / (1.0 + d.y) * 150.0;
+        highp vec2 cell = floor(sp);
+        float h = Hash(cell);
+        highp vec2 o = fract(sp) - vec2(0.2 + 0.6 * Hash(cell + 3.3), 0.2 + 0.6 * Hash(cell + 8.8));
+        float tw = 0.7 + 0.3 * sin(material_params.time * (1.0 + 3.0 * h) + h * 40.0);
+        float star = step(0.955, h) * smoothstep(0.13, 0.0, length(o)) * tw;
+        col += vec3(0.85, 0.92, 1.0) * star * 1.6 * material_params.stars * smoothstep(0.08, 0.4, up);
+      }
+      col += face * disc * 2.2 + material_params.orb_color * halo;
+      col = mix(col, cloud, veil * 0.92);
+    }
+    // haze where the city meets the sky
+    col = mix(col, material_params.horizon, exp(-max(d.y, 0.0) * 26.0) * 0.55);
+    material.base_color = vec4(col, 1.0);
+  }
+}

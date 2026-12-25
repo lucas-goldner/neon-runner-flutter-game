@@ -1,0 +1,21 @@
+// The beam under a street lamp: brightest at the lamp, soft at its edges.
+// UV0.y runs from the lamp (0) to the ground (1); colour is the lamp's.
+material {
+  name: "LightCone",
+  shading_model: unlit,
+  blending: additive,
+  culling: none,
+  parameters: [
+    { type: float, name: strength, default: 0.2 },
+  ],
+}
+
+fragment {
+  void Surface(inout MaterialInputs material) {
+    float down = GetUV0().y;
+    float rim = abs(dot(normalize(v_normal), GetViewDirection()));
+    float near = smoothstep(1.5, 9.0, length(v_viewvector));
+    float a = pow(rim, 2.2) * pow(1.0 - down, 1.6) * near * material_params.strength;
+    material.base_color = vec4(GetVertexColor().rgb * a, a);
+  }
+}

@@ -1,0 +1,20 @@
+// The round of light a lamp throws on wet ground. UV0 spans the decal.
+material {
+  name: "LightPool",
+  shading_model: unlit,
+  blending: additive,
+  culling: none,
+  depth_layer: 1,
+  parameters: [
+    { type: float, name: strength, default: 0.3 },
+  ],
+}
+
+fragment {
+  void Surface(inout MaterialInputs material) {
+    vec2 q = GetUV0() * 2.0 - 1.0;
+    float r = dot(q, q);
+    float a = exp(-r * 3.4) * smoothstep(1.0, 0.7, r) * material_params.strength;
+    material.base_color = vec4(GetVertexColor().rgb * a, a);
+  }
+}

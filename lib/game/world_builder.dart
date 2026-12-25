@@ -5,10 +5,12 @@ import 'package:vector_math/vector_math.dart' as vm;
 
 import 'glb_library.dart';
 import 'level_data.dart';
+import 'looks.dart';
 import 'mesh_buf.dart';
 import 'neon_arch.dart';
 import 'osm_city.dart';
 import 'route_spline.dart';
+import 'street_lamps.dart';
 import 'track_props.dart';
 import 'world_glb.dart';
 import 'world_textures.dart';
@@ -78,7 +80,8 @@ class RingProp {
 /// Static + semi-static 3D content of the Shibuya route, built once from
 /// [ShibuyaLevel] data in the reference's coordinates (mirrored via [w3]).
 class ShibuyaWorld {
-  ShibuyaWorld(this.level, this.spline, this.tex, this.glb);
+  ShibuyaWorld(this.level, this.spline, this.tex, this.glb, this.shaders);
+  final CityShaders shaders;
 
   final ShibuyaLevel level;
   final RouteSpline spline;
@@ -92,6 +95,40 @@ class ShibuyaWorld {
   final fs.Node refRoot = fs.Node(name: 'ref_frame')
     ..localTransform = vm.Matrix4.diagonal3Values(1, 1, -1);
   late final GlbWorld glbWorld;
+
+  /// Everything wet enough to mirror the city hangs under this node; its
+  /// height is the mirror plane, which follows the road under the runner
+  /// ([setMirror]) while the two holders keep the geometry in place.
+  final fs.Node mirror = fs.Node(name: 'WetMirror');
+  final fs.Node _mirrorWorld = fs.Node(name: 'WetMirrorWorld');
+  final fs.Node mirrorRef = fs.Node(name: 'WetMirrorRef')
+    ..localTransform = vm.Matrix4.diagonal3Values(1, 1, -1);
+  fs.PlanarReflectorComponent? _reflector;
+  double _mirrorY = 0;
+
+  void setMirror(double y) {
+    if ((y - _mirrorY).abs() < 1e-4) return;
+    _mirrorY = y;
+    mirror.position = vm.Vector3(0, y, 0);
+    _mirrorWorld.position = vm.Vector3(0, -y, 0);
+    mirrorRef.localTransform = vm.Matrix4.translationValues(0, -y, 0)..scaleByDouble(1, 1, -1, 1);
+    shaders.mirrorAt(y);
+  }
+
+  /// Reflection capture at [scale] of the screen's resolution; 0 turns it off.
+  void setMirrorScale(double scale) {
+    final old = _reflector;
+    if (scale <= 0) {
+      if (old != null) mirror.removeComponent(old);
+      _reflector = null;
+      return;
+    }
+    if (old != null) {
+      old.resolutionScale = scale;
+      return;
+    }
+    mirror.addComponent(_reflector = fs.PlanarReflectorComponent(resolutionScale: scale, clipBias: 0.03));
+  }
   final List<RingProp> rings = [];
   final List<GlowProp> pinGates = [];
   final List<GlowProp> slidePortals = [];
@@ -109,6 +146,10 @@ class ShibuyaWorld {
 
   void build() {
     root.add(refRoot);
+    mirror
+      ..add(_mirrorWorld)
+      ..add(mirrorRef);
+    root.add(mirror);
     _ground();
     _grindRails();
     _wallRuns();
@@ -121,6 +162,7 @@ class ShibuyaWorld {
     _barriers();
     _distantSkyline();
     track = TrackProps(this)..build();
+    StreetLamps(this).build();
     glbWorld = GlbWorld(this, glb)..build();
   }
 
@@ -190,25 +232,7 @@ class ShibuyaWorld {
     asphalt.quad(w3(gx0, 0, gz0), w3(gx1, 0, gz0), w3(gx1, 0, gz1),
         w3(gx0, 0, gz1), up,
         u0: (gx0 + 590) / 72, v0: (gz0 + 590) / 72, u1: (gx1 + 590) / 72, v1: (gz1 + 590) / 72);
-    _add(
-        asphalt,
-        // roughness 1 x puddle map (A/B'd against the demo at 320/410).
-        // At grazing angles a smooth surface mirrors the bright horizon, and
-        // the cities' elevated tracks look across a lot of open ground: rougher
-        // tarmac there keeps it from turning snow-white.
-        pbr(hexColor('#111C2D'),
-            emissive: hexColor('#08101E', 0.24), roughness: level.isTokyo ? 1.0 : 1.7, metallic: 1.0)
-          ..metallicRoughnessTexture = tex.wetAsphalt
-          // world-space puddle map: one texture spans the whole plane
-          ..metallicRoughnessTextureTransform = fs.TextureTransform(scale: vm.Vector2.all(72 / 1180))
-          // wg() normal map, repeat 280 over 1180 m (one tile / 4.2 m), scale .1
-          ..normalTexture = tex.asphaltNormal
-          ..normalScale = 0.1
-          ..normalTextureTransform = fs.TextureTransform(scale: vm.Vector2.all(72 / (1180 / 280)))
-          // three.js envMapIntensity .24 has no per-material twin here; specular
-          // .5 matches the demo's ground reflections best (A/B'd at 320/680 m).
-          ..specular = 0.5,
-        'ShibuyaMirrorWetAsphalt');
+    _mirrorWorld.add(fs.Node(name: 'ShibuyaMirrorWetAsphalt', mesh: fs.Mesh(asphalt.build(), shaders.road)));
 
     // DarkModeGoogleMapsGround overlay; fades out during the sky drop.
     final b = level.overview['bounds'] as Map<String, dynamic>;
@@ -279,17 +303,9 @@ class ShibuyaWorld {
         side.box(w3(fx, i * 0.42, fz), vm.Vector3(a, i * 0.84, y), yaw);
       }
     }
-    // color #1E2736 x Eg paving map, roughness .78 x Eg roughness map
-    // (72..130 per slab -> .22..40: each slab catches the moon), metal .06.
-    _add(
-        side,
-        fs.PhysicallyBasedMaterial(baseColorTexture: tex.sidewalk, metallicRoughnessTexture: tex.sidewalkRough)
-          ..baseColorFactor = hexColor('#1E2736')
-          ..roughnessFactor = level.isTokyo ? 0.78 : 1.7
-          ..metallicFactor = 0.06
-          ..emissiveFactor = hexColor('#0A101A')
-          ..doubleSided = true,
-        'ShibuyaGraniteSidewalks');
+    if (!side.isEmpty) {
+      _mirrorWorld.add(fs.Node(name: 'ShibuyaGraniteSidewalks', mesh: fs.Mesh(side.build(), shaders.sidewalk)));
+    }
 
     void flat(double x, double z, double w, double len, double yawRef, [double y = 0.025]) {
       paint.box(w3(x, y, z), vm.Vector3(w, 0.004, len), mirrorYaw(yawRef));
@@ -385,52 +401,6 @@ class ShibuyaWorld {
   /// Warm ground-floor shopfront band on walls facing within 40 m of the route.
 
 
-
-  /// Extrudes a footprint into walls (UV-tiled windows) and a flat roof.
-  void _prism(MeshBuf walls, MeshBuf roofs, List<XZ> fp, double y0, double y1) {
-    final pts = List<XZ>.from(fp);
-    if (pts.length > 3 &&
-        (pts.first.x - pts.last.x).abs() < 1e-3 &&
-        (pts.first.z - pts.last.z).abs() < 1e-3) {
-      pts.removeLast();
-    }
-    if (pts.length < 3) return;
-    // Signed area to orient outward normals.
-    double area = 0;
-    for (int i = 0, j = pts.length - 1; i < pts.length; j = i++) {
-      area += pts[j].x * pts[i].z - pts[i].x * pts[j].z;
-    }
-    final sign = area >= 0 ? 1.0 : -1.0;
-    double u = 0;
-    const tileW = 5.6; // 8 windows across 5.6 m
-    const tileH = 28.8; // 16 floors (1.8 m) per texture tile
-    for (int i = 0; i < pts.length; i++) {
-      final a = pts[i], b = pts[(i + 1) % pts.length];
-      final dx = b.x - a.x, dz = b.z - a.z;
-      final len = math.sqrt(dx * dx + dz * dz);
-      if (len < 0.05) continue;
-      // outward normal in reference frame, then mirror z
-      final nx = dz / len * sign, nz = -dx / len * sign;
-      final n = vm.Vector3(-nx, 0, nz);
-      walls.quad(w3(a.x, y0, a.z), w3(b.x, y0, b.z), w3(b.x, y1, b.z),
-          w3(a.x, y1, a.z), n,
-          u0: u / tileW,
-          u1: (u + len) / tileW,
-          v0: 1 - y0 / tileH,
-          v1: 1 - y1 / tileH);
-      u += len;
-    }
-    final flat = <double>[for (final q in pts) ...[q.x, q.z]];
-    final tris = triangulatePolygon(flat);
-    final base = roofs.vertexCount;
-    final up = vm.Vector3(0, 1, 0);
-    for (final q in pts) {
-      roofs.vertex(w3(q.x, y1, q.z), up, q.x / 20, q.z / 20);
-    }
-    for (int i = 0; i + 2 < tris.length; i += 3) {
-      roofs.tri(base + tris[i], base + tris[i + 1], base + tris[i + 2]);
-    }
-  }
 
 
 
@@ -749,7 +719,7 @@ class ShibuyaWorld {
       piers.box(vm.Vector3(a.x, top - 0.45, a.z), vm.Vector3(1.6, 0.9, 11.6), math.atan2(rx, rz));
     }
     final concrete = pbr(hexColor('#2B3952'), roughness: 0.74, metallic: 0.08, emissive: hexColor('#0A1220', 0.35));
-    refRoot.add(fs.Node(name: 'ShinjukuSkyRampDeck', mesh: fs.Mesh(deck.build(), concrete)));
+    mirrorRef.add(fs.Node(name: 'ShinjukuSkyRampDeck', mesh: fs.Mesh(deck.build(), shaders.deck)));
     refRoot.add(fs.Node(name: 'ShinjukuSkyRampParapets',
         mesh: fs.Mesh(rail.build(), pbr(hexColor('#334155'), roughness: 0.5, metallic: 0.5))));
     refRoot.add(fs.Node(name: 'ShinjukuSkyRampPiers', mesh: fs.Mesh(piers.build(), concrete)));
@@ -912,11 +882,7 @@ class ShibuyaWorld {
               pbr(hexColor('#DCE4EE'), emissive: hexColor('#1A2438', 0.12), roughness: 0.34, metallic: 0.04))));
     }
     if (buf.isEmpty) return;
-    refRoot.add(fs.Node(
-        name: 'SecondaryOsmRoads',
-        mesh: fs.Mesh(buf.build(),
-            pbr(hexColor('#162236'), emissive: hexColor('#0A1221', 0.22), roughness: 0.48, metallic: 0.06)
-              ..specular = 0.5)));
+    mirrorRef.add(fs.Node(name: 'SecondaryOsmRoads', mesh: fs.Mesh(buf.build(), shaders.street)));
   }
 
   // ------------------------------------------- ShibuyaRiverWater (demo)
@@ -976,7 +942,7 @@ class ShibuyaWorld {
     // Mulberry32-seeded ring of 96 towers at r = 420..565 around the origin.
     final rnd = mulberry32(14598366 + 77);
 
-    final walls = MeshBuf();
+    final walls = MeshBuf()..useColors = true;
     // Cities centre the ring on their own route and push it past the mapped
     // blocks; Tokyo keeps the demo's ring around the Scramble.
     var ox = 0.0, oz = 0.0, r0 = 420.0, tall = 1.0;
@@ -1019,20 +985,11 @@ class ShibuyaWorld {
       final ca = math.cos(-t), sa = math.sin(-t);
       XZ c(double lx, double lz) => XZ(cx + lx * ca + lz * sa, cz - lx * sa + lz * ca);
       final fp = [c(-a / 2, -o / 2), c(a / 2, -o / 2), c(a / 2, o / 2), c(-a / 2, o / 2)];
-      _prism(walls, MeshBuf(), fp, -0.5, h - 0.5);
+      OsmCity.facadeBox(walls, fp, h, e * 7 % 251, false);
     }
-    final m = pbr(hexColor('#243656'), roughness: 0.68, metallic: 0.24)
-      ..baseColorTexture = tex.glassBase
-      ..emissiveTexture = tex.glassGlow
-      ..emissiveFactor = hexColor('#7FB3F2', 0.52 * 1.6);
-    if (!level.isTokyo) {
-      // The cities' ring stands much further out: larger windows, no moire.
-      final t = fs.TextureTransform(scale: vm.Vector2(0.22, 0.4));
-      m
-        ..baseColorTextureTransform = t
-        ..emissiveTextureTransform = t;
+    if (!walls.isEmpty) {
+      refRoot.add(fs.Node(name: 'DistantTokyoSkyline360', mesh: fs.Mesh(walls.build(), shaders.skyline)));
     }
-    _add(walls, m, 'DistantTokyoSkyline360');
   }
 
   // ---------------------------------------------------------- barriers

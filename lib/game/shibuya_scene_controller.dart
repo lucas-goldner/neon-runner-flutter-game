@@ -8,6 +8,7 @@ import 'fx.dart';
 import 'game_state.dart';
 import 'hero_sim.dart';
 import 'level_data.dart';
+import 'looks.dart';
 import 'neon_environment.dart';
 import 'glb_library.dart';
 import 'ground_bounce.dart';
@@ -15,6 +16,7 @@ import 'pegman_builder.dart';
 import 'pegman_glb.dart';
 import 'pegman_pose.dart';
 import 'prim_model.dart';
+import 'quality.dart';
 import 'route_spline.dart';
 import 'sound_fx.dart';
 import 'world_builder.dart';
@@ -81,9 +83,28 @@ class ShibuyaSceneController {
   /// Title / sky-drop camera anchor (the demo's map centre in Tokyo, the
   /// start of the route elsewhere).
   double _tx = 68, _tz = 68;
+  final RouteSample _road = RouteSample();
 
   /// True once [initialize] has begun (a controller serves one city).
   bool started = false;
+
+  /// The city's shaders and colour mood.
+  late CityShaders shaders;
+
+  GfxQuality _quality = GfxQuality.fromUrl();
+  GfxQuality get quality => _quality;
+  set quality(GfxQuality q) {
+    _quality = q;
+    if (initialized) _applyQuality();
+  }
+
+  void _applyQuality() {
+    // Fixed-step runs (screenshots) keep a steady resolution.
+    _quality.applyTo(scene, adaptive: Uri.base.queryParameters['fixdt'] != '1');
+    shaders.apply(_quality.resolved);
+    world.setMirrorScale(_quality.mirrorScale);
+  }
+
   bool _disposed = false;
 
   Future<void> initialize([String cityId = 'tokyo']) async {
@@ -105,15 +126,16 @@ class ShibuyaSceneController {
     }
     sim = HeroSim(level, state);
     state.setLoading(0.32, 'Lighting the $city night sky...');
+    shaders = await CityShaders.load(level);
+    if (_disposed) return;
     _configureLighting();
-    // cityRimLight: DirectionalLight(#FFB778, .24) from (-55, 28, 78) to
-    // the origin (Flutter frame: z mirrored).
+    // A cool or warm fill from behind the runner's shoulder, opposite the moon.
     scene.add(fs.Node(name: 'CityRimLight')
       ..addComponent(fs.DirectionalLightComponent.aimed(
-          fs.DirectionalLight(color: vm.Vector3(1.0, 0.4678, 0.1845), intensity: 0.24),
-          vm.Vector3(55, -28, 78).normalized())));
+          fs.DirectionalLight(color: shaders.look.neonRgb(1), intensity: 0.3),
+          vm.Vector3(shaders.keyDir.x, -0.35, shaders.keyDir.z).normalized())));
     try {
-      scene.environment = await NeonEnvironment.build();
+      scene.environment = await NeonEnvironment.build(tint: shaders.look.ambient);
     } catch (_) {
       // keep the gradient fallback from _configureLighting
     }
@@ -126,7 +148,7 @@ class ShibuyaSceneController {
     state.setLoading(0.66, level.isTokyo ? 'Preparing Shibuya Crossing...' : 'Painting $city signs...');
     final tex = await WorldTextures.create(level);
     state.setLoading(0.74, 'Building $city streets...');
-    world = ShibuyaWorld(level, sim.spline, tex, glb);
+    world = ShibuyaWorld(level, sim.spline, tex, glb, shaders);
     await world.buildCity();
     if (_disposed) return;
     world.build();
@@ -138,8 +160,7 @@ class ShibuyaSceneController {
     state.setLoading(0.8, 'Preparing Pegman...');
     // Cities have long sight lines and tall landmarks: push the dome (and the
     // fog cut-off that keeps it unhazed) out so nothing is swallowed by it.
-    _skyDome = NeonEnvironment.buildSkyDome(radius: level.isTokyo ? 1100 : 2200);
-    if (!level.isTokyo) scene.fog.cutoffDistance = 2150;
+    _skyDome = NeonEnvironment.buildSkyDome(shaders.sky, radius: 2200);
     world.refRoot.add(_skyDome!);
     pegman = GlbPegman(glb)..attach(world.refRoot);
     // googleBeaconLight: 6 m in front of the GLB sign's middle letter,
@@ -155,6 +176,7 @@ class ShibuyaSceneController {
     if (level.isTokyo) _buildTrains();
     fx = NeonFx(world.refRoot);
     state.setLoading(0.95, 'Placing ${level.finale.name}...');
+    _applyQuality();
     initialized = true;
     state.setLoading(1.0, '$city ready');
     await Future<void>.delayed(const Duration(milliseconds: 250));
@@ -187,12 +209,14 @@ class ShibuyaSceneController {
     scene.toneMapping = fs.ToneMappingMode.reinhard;
     scene.exposure = 1.18;
     scene.postProcess.colorGrading.lut = DemoGrade.lut();
-    final moon = vm.Vector3(0.7427, 0.48, -0.4737).normalized();
+    final look = shaders.look;
+    scene.postProcess.colorGrading
+      ..saturation = look.saturation
+      ..contrast = 1.04;
     scene.directionalLight = fs.DirectionalLight(
-      direction: w3(-moon.x, -moon.y, -moon.z),
-      color: vm.Vector3(0.716, 0.823, 1.0),
-      // staticSun 0.56 + heroSun 0.68: both light everything (E_ rig).
-      intensity: 0.56 + 0.68,
+      direction: -shaders.keyDir,
+      color: look.keyColor,
+      intensity: look.keyPower,
     );
     // The demo has no scene fog: each world material blends toward its haze
     // colour (default (.095,.17,.31)) by 1 - exp(-3.2e-4 * max(0, d - 12)),
@@ -200,16 +224,12 @@ class ShibuyaSceneController {
     scene.fog
       ..enabled = true
       ..mode = fs.FogMode.exponential
-      ..color = vm.Vector3(0.095, 0.17, 0.31)
-      ..density = 3.2e-4
+      ..color = look.fog
+      ..density = 9e-4 * look.haze
       ..start = 12
-      ..maxOpacity = 0.62
-      // the sky dome (1100 m, camera-centred) is drawn unfogged like the
-      // demo's ShaderMaterial dome; all real geometry is nearer than this.
-      ..cutoffDistance = 1050;
-    // The demo's bloom is a 3 px, 13-tap soft-knee blur (strength 0.18):
-    // practically no halo, so the engine's wide bloom stays off.
-    scene.postProcess.bloom.enabled = false;
+      ..maxOpacity = 0.7
+      // the sky dome (2200 m, camera-centred) stays clear of the haze
+      ..cutoffDistance = 2150;
     scene.screenSpaceReflections
       // The demo has no SSR (its wet sheen is the moon's GGX lobe, matched
       // via the asphalt roughness); off by default for fidelity and mobile
@@ -572,6 +592,11 @@ class ShibuyaSceneController {
     _syncHero(dt);
     _computeCamera(dt);
     _skyDome?.position = vm.Vector3(camPos.x, camPos.y, camPos.z);
+    // The mirror lies on the road the runner is on; launch ramps keep the
+    // street below as the mirror.
+    shaders.tick(_time);
+    sim.spline.sample(sim.s, _road);
+    world.setMirror(_road.surface == 'hero_ramp' ? 0 : _road.y);
     _syncBounce();
     _syncFx(state.photoMode ? 0 : dt);
     state.tick(state.photoMode ? 0 : dt);

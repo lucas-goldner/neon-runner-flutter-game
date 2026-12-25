@@ -445,7 +445,9 @@ class TrackProps {
       'bridge' => ('#3A4658', '#8794A8', 0.55, 0.45),
       _ => ('#39455A', '#4A586F', 0.74, 0.08),
     };
-    _add(deck, pbr(hexColor('#1A2436'), roughness: 0.7, emissive: hexColor('#0A1220', 0.3)), 'Deck_$style');
+    if (!deck.isEmpty) {
+      world.mirrorRef.add(fs.Node(name: 'Deck_$style', mesh: fs.Mesh(deck.build(), world.shaders.deck)));
+    }
     _add(trim, pbr(hexColor(edge), roughness: rough, metallic: metal), 'DeckTrim_$style');
     _add(sup, pbr(hexColor(body), roughness: rough, metallic: metal), 'DeckSupports_$style');
     _add(glow, unlit(hexColor((level.route['accent'] as String?) ?? '#38BDF8', 2.0)), 'DeckNeon_$style');
