@@ -620,7 +620,10 @@ class ShibuyaSceneController {
           : (hero ? hexColor('#38BDF8', 1.55) : hexColor('#FF4F00', 0.72));
     }
     for (int i = 0; i < world.wallRunMats.length; i++) {
-      world.wallRunMats[i].emissiveFactor = hexColor('#38BDF8', sim.activeWall == i ? 2.6 : 0.95);
+      world.wallRunMats[i].emissiveFactor = hexColor('#38BDF8', sim.activeWall == i
+          ? 2.6
+          // the demo's own walls keep its idle glow; new ones must read edge-on
+          : (sim.walls[i].id.startsWith('scramble_stream') ? 0.95 : 1.8));
     }
     _syncPlasma(1 / 60);
     final cars = [

@@ -18,6 +18,7 @@ Element types written to the level's `route`:
                   the solution path
 """
 import math
+import sys
 from collections import defaultdict
 
 LANE = 3.6
@@ -278,17 +279,22 @@ class Populator:
             s += L + float(rng.uniform(17, 23))
 
     def block(self, kind, a, b, name, hard):
+        # the opening ring already pulls the runner towards the rail / wall
+        side = 1 if self.rng.random() < 0.5 else -1
+        lead = side if kind in ('rail', 'combo') else self.lane
         self.gate(a + 4, name)
         if self.clear(a + 12, a + 20):
-            self.ring(a + 16, f'{name} OVERDRIVE', lane=self.lane)
+            self.ring(a + 16, f'{name} OVERDRIVE', lane=lead)
         body, end = a + 32, b - 5
         if kind == 'traffic':
-            self.out['trafficBlocks'].append([r2(a + 20), r2(b)])
+            # cars roll on at 6.5 m/s, so the first pack is met ~50 m past its
+            # spawn point: start the block early
+            self.out['trafficBlocks'].append([r2(a - 14), r2(b)])
         elif kind == 'trains':
             self.out['trainBlocks'].append([r2(a + 20), r2(b)])
             s = body
             while s < end:  # centre lane keeps the runner jumping and sliding
-                if self.clear(s - 4, s + 4) and self.rng.random() < 0.7:
+                if self.clear(s - 4, s + 4):
                     (self.barrier if self.rng.random() < 0.6 else self.bar)(s, 0)
                     self.sparks(s - 14, s - 6, 0)
                 s += float(self.rng.uniform(26, 36))
@@ -307,7 +313,7 @@ class Populator:
                 s += 25 - 3 * hard
                 k += 1
         elif kind == 'rail':
-            lane = 1 if self.rng.random() < 0.5 else -1
+            lane = side
             high = self.y(a) < 0.35
             L = 46.0 if high else 70.0
             if self.clear(body, body + L + 10):
@@ -324,7 +330,6 @@ class Populator:
             else:
                 self.gauntlet(body, end, hard)
         elif kind == 'combo':
-            side = 1 if self.rng.random() < 0.5 else -1
             if self.clear(body, body + 130):
                 e = self.wall(body + 4, side, 44, f'{name} AERIAL TRANSFER')
                 self.lane = side
@@ -338,14 +343,14 @@ class Populator:
         s, k = a, 0
         while s + 110 < b:
             kind = kinds[k % len(kinds)]
-            L = float(self.rng.uniform(210, 240) if kind in ('rail', 'combo', 'yard') else self.rng.uniform(165, 205))
+            L = float(self.rng.uniform(210, 240) if kind in ('rail', 'combo', 'yard', 'trains') else self.rng.uniform(165, 205))
             e = min(b, s + L)
             if b - e < 110:
                 e = b
             hard = hard0 + (hard1 - hard0) * ((s - a) / max(1.0, b - a))
             if e - s < 190 and kind in ('rail', 'combo'):
                 kind = 'gauntlet'
-            if kind in ('traffic', 'trains') and not self.clear(s, e):
+            if kind in ('traffic', 'trains') and not self.clear(s - 14, e):
                 kind = 'gauntlet'
             self.block(kind, s, e, name_at(s + 20), hard)
             s, k = e, k + 1
@@ -353,6 +358,163 @@ class Populator:
     def report(self):
         o = self.out
         return ', '.join(f'{len(o[k])} {k}' for k in KEYS if o[k]) + f' | {self.n["rows"]} rows'
+
+
+# ------------------------------------------------------------ pacing pass
+def tighten(pop, a, b, hard, gates=(), extra_rings=(), max_gap=40.0, spacing=30.0):
+    """Closes the lulls the block layout leaves (block lead-ins, the stretch
+    under the viaduct, the join to the Shibuya finale): every gap longer than
+    `max_gap` metres between two hazards gets evenly spaced rows that leave
+    the lane open which the sparks / the next element ask for."""
+    o, rng, lane_w = pop.out, pop.rng, 3.6
+    solid = [(e['s'], e['s'], 0, 0) for k in ('streetBarriers', 'lowBars', 'slidePortals') for e in o[k]]
+    solid += [(e['s0'] - (e['rampLength'] if e['ramp'] else 0), e['s1'], 14, 20) for e in o['platforms']]
+    solid += [(e['startS'], e['endS'], 16, 27) for e in o['grindRails'] + o['wallRuns']]
+    # rows stay behind the first cars of a traffic block and out of the way of
+    # the last trains, which run on a little past the start of their block
+    solid += [(t[0] + 2, t[1] + 14, 0, 8) for t in o['trafficBlocks']]
+    solid += [(t[0] - 4, t[1] + 4, 0, 6) for t in o['trainBlocks']]
+    solid = sorted([(a, a, 0, 0), (b, b, 16, 0)] + [e for e in solid if a < e[1] and e[0] < b])
+    rings = [(e['s'], round(e['lateral'] / lane_w)) for e in [*o['boostRings'], *extra_rings]
+             if not e['elevatedOverTraffic']]
+    doors = [e['s'] for e in [*o['pinGates'], *gates]]
+    guides = [(e['startS'], round((e.get('lateral') or e.get('side', 0) * lane_w) / lane_w))
+              for e in o['grindRails'] + o['wallRuns']]
+    added, end, lead_out = 0, solid[0][1], 0
+    for s0, s1, lead_in, out_m in solid[1:]:
+        gap = s0 - end
+        if gap > max_gap:
+            lo, hi = end + max(lead_out, 18), s0 - max(lead_in, 16)
+            n = max(1, math.ceil(gap / spacing) - 1)
+            for i in range(n):
+                s = min(max(end + gap * (i + 1) / (n + 1), lo), hi) if hi > lo else (lo + hi) / 2
+                near = min(rings, key=lambda r: abs(r[0] - s), default=(1e9, 0))
+                if abs(near[0] - s) < 6:  # never inside a boost ring
+                    s = near[0] - 6 if near[0] - 6 >= lo else near[0] + 6
+                if any(abs(d - s) < 2.5 for d in doors):
+                    s += 5
+                # open lane: the boost ring's, else where the sparks already run,
+                # else the next rail / wall
+                trail = [q for q in o['sparks'] if q[2] < 1.6 and -6 < q[0] - s < 26]
+                ahead = [g for g in guides if 0 < g[0] - s < 45]
+                if abs(near[0] - s) < 14:
+                    lane = near[1]
+                elif trail:
+                    lane = round(min(trail, key=lambda q: abs(q[0] - s))[1] / lane_w)
+                elif ahead:
+                    lane = min(ahead)[1]
+                else:
+                    lane = int(rng.integers(-1, 2))
+                for l in (-1, 0, 1):
+                    if l != lane and rng.random() < 0.7 + 0.3 * hard:
+                        (pop.barrier if rng.random() < 0.6 else pop.bar)(s, l)
+                # one trail only: sparks that now lead into a blocked lane go
+                o['sparks'] = [q for q in o['sparks']
+                               if not (abs(q[0] - s) < 5 and q[2] < 1.6 and abs(q[1] - lane_w * lane) > 1.6)]
+                if not any(abs(q[0] - s) < 6 and abs(q[1] - lane_w * lane) < 1 for q in trail):
+                    pop.sparks(s - 9, s + 6, lane)
+                pop.n['rows'] += 1
+                added += 1
+        if s1 >= end:
+            end, lead_out = s1, out_m
+    # nothing collectible inside the added obstacles
+    def buried(q):
+        return any(abs(e['s'] - q[0]) < 1.2 and abs(e['lateral'] - q[1]) < 1.8 and q[2] < 1.3
+                   for e in o['streetBarriers'])
+    o['sparks'] = [q for q in o['sparks'] if not buried(q)]
+    # Cars roll on at 6.5 m/s while the runner closes in, so the first pack of
+    # a block is met ~50 m past its spawn point: spawn it right after the last
+    # row instead of behind the ring.
+    hz = [e['s'] for k in ('streetBarriers', 'lowBars', 'slidePortals') for e in o[k]]
+    hz += [e['s1'] for e in o['platforms']] + [e['endS'] for e in o['grindRails']]
+    for t in o['trafficBlocks']:
+        t[0] = r2(min(t[0], max([h for h in hz if h < t[0] + 14], default=a) + 5 - 14))
+    print(f'pacing: {added} rows added in the lulls', file=sys.stderr)
+
+
+def dress_combos(pop):
+    """Makes the acrobatic lines worth it: sparks along every wall, transfer
+    arc and rail, and rows in the other two lanes beside a wall run and its
+    landing rail. Whatever the generator already put there is left alone."""
+    o, lane_w = pop.out, 3.6
+
+    def line(a, b, lat, dy, step=4.0):
+        if any(a < q[0] < b and abs(q[1] - lat) < 1.2 and abs(q[2] - dy) < 1.0 for q in o['sparks']):
+            return
+        n = max(1, int((b - a) / step))
+        o['sparks'] += [[r2(a + (b - a) * i / n), r2(lat), r2(dy)] for i in range(n + 1)]
+
+    def flank(s, side):
+        for l in (0, -side):
+            if not any(e['laneIndex'] == l and abs(e['s'] - s) < 13 for k in ('streetBarriers', 'lowBars') for e in o[k]):
+                (pop.barrier if pop.rng.random() < 0.6 else pop.bar)(s, l)
+
+    rails = {e['id']: e for e in o['grindRails']}
+    for e in rails.values():  # height = hero's chest on the rail
+        line(e['startS'] + 3, e['endS'] - 3, e['lateral'], 5.0 if e['kind'] == 'street_rail' else 1.7)
+    for w in o['wallRuns']:
+        side, a, b, ra = int(w['side']), w['startS'], w['endS'], rails[w['transfersToRailId']]
+        line(a + 9, b - 2, side * 4.7, 4.9)
+        o['sparks'] += [[r2(b + 14 * u), r2(side * (4.5 - 0.8 * u)), dy] for u, dy in ((0.25, 5.5), (0.5, 5.3), (0.75, 4.0))]
+        for s in (a + 12, a + 33, ra['startS'] + 2, ra['startS'] + 24):
+            flank(s, side)
+    # trains only fill the outer lanes: no holes in the centre lane either
+    for a, b in o['trainBlocks']:
+        at = sorted(e['s'] for k in ('streetBarriers', 'lowBars') for e in o[k] if e['laneIndex'] == 0 and a + 5 < e['s'] < b)
+        for p, q in zip([a - 8] + at, at + [b + 6]):
+            if q - p > 42:
+                (pop.barrier if pop.rng.random() < 0.6 else pop.bar)((p + q) / 2, 0)
+
+
+def break_lanes(pop, a, b, max_free=80.0):
+    """No lane stays empty for long: where one can be held for more than
+    `max_free` metres, the nearest existing row also gets a barrier (jump) or
+    bar (slide) in that lane, with the sparks bent over / under it."""
+    o, lane_w, added = pop.out, 3.6, 0
+    pts = ('streetBarriers', 'lowBars')
+    for lane in (-1, 0, 1):
+        for _ in range(60):
+            busy = [(e['s'], e['s']) for k in pts for e in o[k] if e['laneIndex'] == lane]
+            busy += [(e['s'], e['s']) for e in o['slidePortals']]
+            busy += [(e['s0'] - (e['rampLength'] if e['ramp'] else 0), e['s1']) for e in o['platforms']
+                     if e['laneIndex'] == lane]
+            busy += [(e['startS'], e['endS']) for e in o['grindRails'] if e['laneIndex'] == lane]
+            busy += [(e['startS'], e['endS']) for e in o['wallRuns'] if e['side'] == lane]
+            busy += [(t[0] + 14, t[1] + 12) for t in o['trafficBlocks']]
+            busy += [(t[0] - 28, t[1] + 4) for t in o['trainBlocks'] if lane]
+            busy = sorted([(a, a), (b, b)] + [e for e in busy if a < e[1] and e[0] < b])
+            rows = {e['s'] for k in pts for e in o[k]}
+            pick, cur = None, busy[0][1]
+            for s0, s1 in busy[1:]:
+                if s0 - cur > max_free:
+                    near = [s for s in rows if cur + 24 < s < s0 - 24] or [r2((cur + s0) / 2)]
+                    ok = [s for s in near if not any(
+                        -5 < s - r['s'] < 14 and abs(r['lateral'] - lane_w * lane) < 3 for r in o['boostRings'])]
+                    if ok:
+                        pick = min(ok, key=lambda s: abs(s - (cur + s0) / 2))
+                        break
+                cur = max(cur, s1)
+            if pick is None:
+                break
+            jump = pop.flat(pick - 6, pick + 6) and pop.rng.random() < 0.6
+            n = len(o['sparks'])
+            o['sparks'] = [q for q in o['sparks']
+                           if not (abs(q[0] - pick) < 9 and q[2] < 2.2 and abs(q[1] - lane_w * lane) < 1.8)]
+            (pop.barrier if jump else pop.bar)(pick, lane)
+            if len(o['sparks']) < n:
+                if jump:
+                    pop.spark_arc(pick, lane)
+                else:
+                    pop.sparks(pick - 7, pick + 6, lane, dy=0.6)
+            added += 1
+    print(f'pacing: {added} idle lanes broken up', file=sys.stderr)
+
+
+def polish(pop, a, b, hard=0.75):
+    """Pacing passes to run once every layout() of a level is in place."""
+    tighten(pop, a, b, hard)
+    dress_combos(pop)
+    break_lanes(pop, a, b)
 
 
 STREET_MIX = ['gauntlet', 'yard', 'traffic', 'rail', 'slide', 'yard', 'gauntlet', 'traffic', 'combo']

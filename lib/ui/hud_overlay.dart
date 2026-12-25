@@ -65,7 +65,7 @@ class HudOverlay extends StatelessWidget {
                   heightFactor: 1,
                   child: FittedBox(
                     fit: BoxFit.scaleDown,
-                    child: _TelemetryPill(state: state, compact: compact, brand: width >= 940),
+                    child: _TelemetryPill(state: state, compact: compact, brand: width >= 1080),
                   ),
                 ),
               ),
@@ -73,7 +73,7 @@ class HudOverlay extends StatelessWidget {
                 top: phone ? 72 : 20,
                 right: edge,
                 child: _ActionsPill(
-                  keys: width >= 940,
+                  keys: width >= 1080,
                   onCities: onCities,
                   state: state,
                   compact: compact,
@@ -606,16 +606,12 @@ class _OnboardingHint extends StatelessWidget {
   // title card ("A / D Lanes · Space Jump / Roof Vault · S Slide").
   @override
   Widget build(BuildContext context) {
-    return const _CardReveal(
+    return _CardReveal(
       child: GlassDock(
-        padding: EdgeInsets.symmetric(horizontal: 18, vertical: 9),
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 9),
         child: ControlsStrip(
           color: Ui.textStrongSub,
-          items: [
-            (['A', 'D'], 'Lanes', true),
-            (['Space'], 'Jump / Roof Vault', false),
-            (['S'], 'Slide', false),
-          ],
+          items: ControlsStrip.itemsFor(MediaQuery.sizeOf(context).width),
         ),
       ),
     );

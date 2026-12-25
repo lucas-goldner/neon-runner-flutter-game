@@ -740,6 +740,7 @@ def build(city, city_dir):
         mixes = leg.get('mix') or (ob.DECK_MIX if leg.get('height', 0) > 0.3 else ob.STREET_MIX)
         label = leg['name'].upper()
         pop.layout(a, b, mixes, lambda s, label=label: label, (a / length), (b / length))
+    ob.polish(pop, 70.0, end)
     out = pop.out
     out['sparks'] += [[r2(length - 88 + i * 3.2), 0.0, 0.95] for i in range(20)]
     if sum(len(out[k]) for k in ('streetBarriers', 'lowBars', 'slidePortals')) < length / 25:
@@ -777,6 +778,20 @@ def build(city, city_dir):
             if theme.get('ped_rails', True):
                 prop('pedestrianRails', pick('pedestrianRails', 1 if int(s) % 2 else -1), s + 6)
         s += 28
+    # signal arms and road signs hang ~6 m over the lanes: find a spot without a
+    # carriage roof (jumping runner), gate, ring, rail or other sign
+    overhead = []
+
+    def hang_spot(s):
+        def free(q):
+            return (all(not e['s0'] - 9 < q < e['s1'] + 6 for e in out['platforms']) and
+                    all(not e['startS'] - 6 < q < e['endS'] + 6 for e in out['grindRails'] + out['wallRuns']) and
+                    all(abs(e['s'] - q) > 5 for k in ('pinGates', 'boostRings', 'slidePortals') for e in out[k]) and
+                    all(abs(o - q) > 18 for o in overhead) and not any(a <= q <= b for a, b in avoid))
+        s = next((q for d in range(0, 80, 2) for q in (s + d, s - d) if 5 < q < length - 40 and free(q)), s)
+        overhead.append(s)
+        return s
+
     gt = [e for e in P0['trafficGantries'] if e['id'] == 'gantry_4'][0]
     rs = [e for e in P0['roadSigns'] if e['id'] == 'road_sign_4'][0]
     segs = []
@@ -786,10 +801,11 @@ def build(city, city_dir):
                      'shortEn': nm.upper(), 'shield': leg.get('shield'), 'wayId': 0.0,
                      'isRail': leg.get('mode') == 'rail'})
         if rt.at(a + 30)[0][1] < 0.05 and b - a > 120:
-            prop('trafficGantries', gt, a + 45, plaqueJa='', plaqueEn=nm.upper(), label=nm,
+            prop('trafficGantries', gt, hang_spot(a + 45), plaqueJa='', plaqueEn=nm.upper(), label=nm,
                  routeShield=leg.get('shield'), segmentId=segs[-1]['id'])
     for q in city.get('road_signs', []):
         sg = q['s'] if 's' in q else rt.project(*proj.ll(*q['at']), 0, length)
+        sg = hang_spot(sg)
         if rt.at(sg)[0][1] < 0.05:
             prop('roadSigns', rs, sg, mainJa='', mainEn=q['title'], subDirections=q.get('sub', []),
                  routeShield=q.get('shield'), segmentId='seg_0')

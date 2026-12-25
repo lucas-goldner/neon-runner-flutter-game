@@ -646,10 +646,24 @@ def main():
     pop = ob.Populator(new, np.random.default_rng(20261225), palette, 'shinjuku',
                        avoid=[under_rng], carriage=CARRIAGE, arch_text=('ネオン', 'NeonArch_CrestJP'))
     pop.layout(sec_a + 25, s_ramp0 - 25, ob.STREET_MIX, place_name, 0.25, 0.85)
-    # the sky ramp gets a big ring at its crest and a guiding spark line
-    pop.ring((s_ramp0 + s_ramp1) * 0.5, 'OGADO LAUNCH')
-    pop.sparks(s_ramp0, s_ramp1, 0, step=5.0)
     pop.layout(s_ramp1 + 40, sec_b - 40, ob.DECK_MIX, place_name, 0.6, 1.0)
+    # the sky ramp: a barrier run up to the crest rail, then on to the deck
+    s_climb = s_ramp0 + 0.25 * (s_ramp1 - s_ramp0)
+    pop.gauntlet(s_ramp0 - 22, s_climb - 5, 0.7)
+    pop.block('rail', s_climb, s_ramp1 + 38, 'OGADO SKY RAIL', 0.8)
+    # overhead masts of the viaduct bays (section 12): gates stand clear of them
+    bay0 = min(lvl['meta']['heroArchSlots']['yamanoteViaductBays'], key=lambda b: b['pos'][2])
+    mast0 = new.project(bay0['pos'][0], bay0['pos'][2], sec_b - 400, sec_b + 200) + 2.0
+    for e in pop.out['pinGates'] + pop.out['slidePortals']:
+        off = (e['s'] - mast0 + 12) % 24 - 12
+        if e['s'] > s_ramp1 and abs(off) < 2.5:
+            e['s'] = r1(e['s'] + (2.5 - off if off >= 0 else -2.5 - off))
+            e['pos'], e['yaw'] = new.place(e['s'], 0, 0), round(new.yaw(e['s']), 3)
+            if 'endS' in e:
+                e['endS'] = e['s']
+    ob.tighten(pop, sec_a, sec_b + 46, 0.75, R['pinGates'], R['boostRings'])
+    ob.dress_combos(pop)
+    ob.break_lanes(pop, sec_a, sec_b + 46)
     # spark lines on the original Shibuya stretches (their layout is untouched)
     for a, b in ((52, 70), (108, 122), (190, 204), (sec_b + 40, sec_b + 66), (sec_b + 150, sec_b + 182)):
         pop.sparks(a, b, 0)
@@ -751,10 +765,24 @@ def main():
     while s < s_ramp0 - 10:
         prop('pedestrianRails', ped_l if int(s) % 2 else ped_r, s)
         s += 13
+    # Signal arms and road signs hang ~6 m over the lanes: nearest spot to `s`
+    # with no tram roof (jumping runner), gate, ring, rail or other sign there.
+    overhead = []
+
+    def hang_spot(s):
+        def free(q):
+            return (all(not e['s0'] - 9 < q < e['s1'] + 6 for e in R['platforms']) and
+                    all(not e['startS'] - 6 < q < e['endS'] + 6 for e in R['grindRails'] + R['wallRuns']) and
+                    all(abs(e['s'] - q) > 5 for k in ('pinGates', 'boostRings', 'slidePortals') for e in R[k]) and
+                    all(abs(o - q) > 18 for o in overhead))
+        s = next((q for d in range(0, 80, 2) for q in (s + d, s - d) if free(q)), s)
+        overhead.append(s)
+        return s
+
     gtmp = 'gantry_4'
     for i, sg in enumerate([x for x in R['streetSegments'] if x['id'].startswith('seg_') and
                             sec_a <= x['sStart'] < s_ramp0]):
-        prop('trafficGantries', gtmp, sg['sStart'] + 20, label=f"{sg['en']} Signal",
+        prop('trafficGantries', gtmp, hang_spot(sg['sStart'] + 20), label=f"{sg['en']} Signal",
              plaqueJa=sg['ja'], plaqueEn=sg['shortEn'], routeShield=sg['shield'], segmentId=sg['id'])
     signs = [
         (sec_a + 40, '原宿', 'HARAJUKU', ['↑ 新宿 Shinjuku 3.6km', '← 表参道 Omotesando']),
@@ -764,14 +792,14 @@ def main():
         (s_yasu - 40, '歌舞伎町', 'KABUKICHO', ['← 新宿大ガード Ogado', '↑ 靖国通り Yasukuni-dori']),
     ]
     for (ss, ja, en, sub) in signs:
-        prop('roadSigns', 'road_sign_4', ss, mainJa=ja, mainEn=en, subDirections=sub,
+        prop('roadSigns', 'road_sign_4', hang_spot(ss), mainJa=ja, mainEn=en, subDirections=sub,
              segmentId='seg_meiji_north')
     vsigns = [(s_ramp1 + 60, '代々木', 'YOYOGI', ['↓ 原宿 Harajuku', '↓ 渋谷 Shibuya']),
               (s_harajuku_s - 260, '原宿', 'HARAJUKU', ['↓ 渋谷 Shibuya 1.4km', '← 明治神宮 Meiji Jingu']),
               (sec_b - 260, '渋谷', 'SHIBUYA', ['↓ 渋谷駅 Shibuya Sta.', '→ 宮下公園 Miyashita Park'])]
     vtmp = [e for e in base['route']['streetProps']['roadSigns'] if e.get('onViaduct')][0]['id']
     for (ss, ja, en, sub) in vsigns:
-        prop('roadSigns', vtmp, ss, mainJa=ja, mainEn=en, subDirections=sub, segmentId='seg_yamanote_n')
+        prop('roadSigns', vtmp, hang_spot(ss), mainJa=ja, mainEn=en, subDirections=sub, segmentId='seg_yamanote_n')
     for kk in P:
         P[kk].sort(key=lambda e: e['s'])
         for i, e in enumerate(P[kk]):

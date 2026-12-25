@@ -116,8 +116,12 @@ class _CityMapPainter extends CustomPainter {
     canvas.drawRect(Offset.zero & size, Paint()..color = const Color(0xFF0B1220));
     // Fit the route above the start card. Long north-south routes are turned
     // a quarter so they use the width of a landscape screen.
-    final area = Rect.fromLTRB(70, 56, size.width - 70, math.max(200, size.height - 250));
-    final turn = m.route.height > m.route.width * 1.25 && area.width > area.height * 1.25;
+    final phone = size.width < 700;
+    final area = Rect.fromLTRB(phone ? 48 : 70, phone ? 70 : 56, size.width - (phone ? 48 : 70),
+        math.max(200, size.height - (phone ? 360 : 250)));
+    // (and wide routes on a portrait phone use its height)
+    final turn = (m.route.height > m.route.width * 1.25 && area.width > area.height * 1.25) ||
+        (m.route.width > m.route.height * 1.25 && area.height > area.width * 1.25);
     final rw = math.max(200.0, turn ? m.route.height : m.route.width);
     final rh = math.max(200.0, turn ? m.route.width : m.route.height);
     final k = math.min(area.width / rw, area.height / rh);
@@ -155,7 +159,7 @@ class _CityMapPainter extends CustomPainter {
     }
     canvas.restore();
 
-    final placed = <Rect>[Rect.fromLTRB(0, size.height - 230, size.width, size.height)];
+    final placed = <Rect>[Rect.fromLTRB(0, size.height - (phone ? 335 : 230), size.width, size.height)];
     final w0 = m.level.waypoints.first, w1 = m.level.waypoints.last;
     void marker(Offset o, Color col, double r) {
       final s = 1 + 0.12 * math.sin(time * 3);

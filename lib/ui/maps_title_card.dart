@@ -103,14 +103,10 @@ class MapsTitleCard extends StatelessWidget {
                             top: BorderSide(color: Ui.borderSubtle),
                           ),
                         ),
-                        child: const FittedBox(
+                        child: FittedBox(
                           fit: BoxFit.scaleDown,
                           child: ControlsStrip(
-                            items: [
-                              (['A', 'D'], 'Lanes', true),
-                              (['Space'], 'Jump / Roof Vault', false),
-                              (['S'], 'Slide', false),
-                            ],
+                            items: ControlsStrip.itemsFor(size.width),
                           ),
                         ),
                       ),
@@ -188,6 +184,19 @@ class _CityChipState extends State<_CityChip> {
 
 /// Row of `<kbd>` groups separated by `·` (title strip and onboarding hint).
 class ControlsStrip extends StatelessWidget {
+  /// Keyboard hints, or swipes on phone-sized screens.
+  static List<(List<String>, String, bool)> itemsFor(double width) => width < 700
+      ? const [
+          (['←', '→'], 'Swipe lanes', false),
+          (['↑'], 'Jump', false),
+          (['↓'], 'Slide', false),
+        ]
+      : const [
+          (['A', 'D'], 'Lanes', true),
+          (['Space'], 'Jump / Roof Vault', false),
+          (['S'], 'Slide', false),
+        ];
+
   const ControlsStrip({
     super.key,
     required this.items,

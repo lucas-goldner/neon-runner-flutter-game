@@ -622,7 +622,7 @@ class HeroSim {
           ..roofVaultCd = 0;
         _place(v);
         _lastTrain = v;
-        _trainGap = 52 + _poolRng.nextDouble() * 34;
+        _trainGap = 32 + _poolRng.nextDouble() * 22;
       }
     }
   }
