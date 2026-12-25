@@ -111,7 +111,7 @@ class MapsTitleCard extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      if (size.width < 700) ...[
+                      if (size.width < 560) ...[
                         FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: title),
                         const SizedBox(height: 14),
                         _PlayButton(onTap: onPlay),
