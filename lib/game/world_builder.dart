@@ -193,9 +193,11 @@ class ShibuyaWorld {
     _add(
         asphalt,
         // roughness 1 x puddle map (A/B'd against the demo at 320/410).
-        // Seen from the cities' elevated tracks the demo's metallic sheen turns
-        // open ground snow-white, so there it is plain dark tarmac.
-        pbr(hexColor('#111C2D'), emissive: hexColor('#08101E', 0.24), roughness: 1.0, metallic: level.isTokyo ? 1.0 : 0.0)
+        // At grazing angles a smooth surface mirrors the bright horizon, and
+        // the cities' elevated tracks look across a lot of open ground: rougher
+        // tarmac there keeps it from turning snow-white.
+        pbr(hexColor('#111C2D'),
+            emissive: hexColor('#08101E', 0.24), roughness: level.isTokyo ? 1.0 : 1.7, metallic: 1.0)
           ..metallicRoughnessTexture = tex.wetAsphalt
           // world-space puddle map: one texture spans the whole plane
           ..metallicRoughnessTextureTransform = fs.TextureTransform(scale: vm.Vector2.all(72 / 1180))
@@ -283,7 +285,7 @@ class ShibuyaWorld {
         side,
         fs.PhysicallyBasedMaterial(baseColorTexture: tex.sidewalk, metallicRoughnessTexture: tex.sidewalkRough)
           ..baseColorFactor = hexColor('#1E2736')
-          ..roughnessFactor = 0.78
+          ..roughnessFactor = level.isTokyo ? 0.78 : 1.7
           ..metallicFactor = 0.06
           ..emissiveFactor = hexColor('#0A101A')
           ..doubleSided = true,
