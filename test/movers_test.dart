@@ -77,6 +77,30 @@ void main() {
     }
   });
 
+  test('a jump clears as much on a climb as on the flat', () {
+    double apex(HeroSim sim, double from) {
+      sim.reset();
+      sim.seek(from / sim.spline.length);
+      double best = 0;
+      sim.pressJump();
+      for (int i = 0; i < 40; i++) {
+        sim.step(1 / 60);
+        best = math.max(best, sim.y - sim.spline.sample(sim.s).y);
+      }
+      return best;
+    }
+
+    final level = ShibuyaLevel.parse(File('assets/data/levels/cairo.json').readAsStringSync());
+    final sim = HeroSim(level, GameState()..finishLoading()..beginRun());
+    sim.movers.clear();
+    // the steepest and the flattest 40 m
+    double rise(double s) => sim.spline.sample(s + 40).y - sim.spline.sample(s).y;
+    final spots = [for (double s = 100; s < sim.spline.length - 200; s += 10) s]..sort((a, b) => rise(a).compareTo(rise(b)));
+    final flat = spots.where((s) => rise(s).abs() < 0.02).first, steep = spots.last;
+    expect(rise(steep), greaterThan(4));
+    expect(apex(sim, steep), closeTo(apex(sim, flat), 0.25));
+  });
+
   test('the autopilot gets through nearly all of them, in every level', () {
     final files = [
       File('assets/data/shibuya_level.json'),

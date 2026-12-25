@@ -757,25 +757,51 @@ def build(city, city_dir):
     ob.polish(pop, 70.0, end)
     wall_fix.separate(buildings)
     # cars that dash across start 9 m from the centre line, and a swinging
-    # weight hangs from a gantry 10 m high: neither may cut through a wall
+    # weight hangs from a gantry 10 m high: neither may cut through a wall,
+    # and crates need open sky to fall from
     corners = np.array([p for b in buildings for p in b['footprint']] or [[1e6, 1e6]], float)
     cloud = edge_cloud([f for l in lms for _, f in lm_faces[l['id']]])
 
-    def allow(kind, s):
-        if kind not in ('cross', 'swing'):
-            return True
+    def near(s, reach):
+        """Landmark points within [reach] of the cross-section at s: ahead, to the right, above the road."""
         p, h = rt.at(s)
         d = cloud - np.array(p)
-        fwd, side = d[:, 0] * h[0] + d[:, 2] * h[1], np.abs(d[:, 0] * h[1] - d[:, 2] * h[0])
+        fwd = d[:, 0] * h[0] + d[:, 2] * h[1]
+        d = d[np.abs(fwd) < reach]
+        return d[:, 0] * h[0] + d[:, 2] * h[1], -d[:, 0] * h[1] + d[:, 2] * h[0], d[:, 1]
+
+    def allow(kind, s):
+        if kind not in ('cross', 'swing', 'drop'):
+            return True
+        fwd, side, up = near(s, 2.2)
+        side = np.abs(side)
+        if kind == 'drop':
+            return not ((side < 5.4) & (up > 2.5) & (up < 14)).any()
         if kind == 'swing':
-            return not ((np.abs(fwd) < 1.2) & (side < 7.6) & (d[:, 1] > 0.4) & (d[:, 1] < 10.6)).any()
-        if ((np.abs(fwd) < 2.2) & (side > 6.4) & (side < 11.5) & (d[:, 1] > 0.15) & (d[:, 1] < 2.4)).any():
+            return not ((np.abs(fwd) < 1.2) & (side < 7.6) & (up > 0.4) & (up < 10.6)).any()
+        if ((side > 6.4) & (side < 11.5) & (up > 0.15) & (up < 2.4)).any():
             return False
         return all(np.hypot(corners[:, 0] - q[0], corners[:, 1] - q[2]).min() > 5.5
                    for q in (rt.place(s, -10.5, 0), rt.place(s, 10.5, 0)))
 
     ob.animate(pop, 95.0, end, allow)
     out = pop.out
+
+    # street lamps (every 27 m, see lib/game/street_lamps.dart) stay out of
+    # halls and landmark walls
+    def hall(s):
+        _, side, up = near(s, 1.7)
+        return ((np.abs(side) < 2.5) & (up > 5) & (up < 18)).any() and all(
+            ((side * q > 4) & (side * q < 12) & (up > 2.5) & (up < 12)).any() for q in (-1, 1))
+
+    def lamp_ok(s):
+        _, side, up = near(s, 0.8)
+        side = np.abs(side)
+        if ((side > 5) & (side < 8.4) & (up > 0.8) & (up < 7.4)).any():
+            return False
+        return not all(hall(s + q) for q in (-8, -4, 0, 4, 8))
+
+    no_lamps = [float(s) for s in np.arange(16, length - 12, 27) if not lamp_ok(s)]
     out['sparks'] += [[r2(length - 88 + i * 3.2), 0.0, 0.95] for i in range(20)]
     if sum(len(out[k]) for k in ('streetBarriers', 'lowBars', 'slidePortals', 'movers')) < length / 26:
         warns.append('low obstacle density')
@@ -1002,6 +1028,7 @@ def build(city, city_dir):
 
     lvl = {
         'route': {
+            'noLamps': no_lamps,
             'id': city['id'], 'name': f'NEON SCRAMBLE · {city["name"]}', 'subtitle': city['subtitle'],
             'accent': city['accent'], 'length': length, 'targetSpeedMps': 32.0, 'maxSpeedMps': 44.0,
             'estimatedSec': round(length / 31), 'laneOffsets': [-3.6, 0.0, 3.6], 'laneWidth': 3.6,

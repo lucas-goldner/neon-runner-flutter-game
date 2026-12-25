@@ -119,6 +119,9 @@ Good to know:
   drawn as tree crowns. Give green statues and domes a bluer tone.
 * A part takes `repeat` or `around`, not both.
 * Obstacles keep 12 m clear of `along` landmarks shorter than 90 m.
+* Street lamps, crossing cars, swinging weights and falling crates avoid
+  landmarks on their own.
+* OSM coastlines are not turned into water: add a polygon for the sea.
 * Park trees keep off landmarks and one sight line to each. Add `tree_clear`
   circles where the view from the finish must stay open.
 

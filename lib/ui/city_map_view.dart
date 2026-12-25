@@ -117,8 +117,9 @@ class _CityMapPainter extends CustomPainter {
     // Fit the route above the start card. Long north-south routes are turned
     // a quarter so they use the width of a landscape screen.
     final phone = size.width < 700;
+    final card = size.width < 560 ? 484.0 : 289.0; // top of the start card, from the bottom
     final area = Rect.fromLTRB(phone ? 48 : 70, phone ? 70 : 56, size.width - (phone ? 48 : 70),
-        math.max(200, size.height - (phone ? 360 : 250)));
+        math.max(size.height * .3, size.height - card - 30));
     // (and wide routes on a portrait phone use its height)
     final turn = (m.route.height > m.route.width * 1.25 && area.width > area.height * 1.25) ||
         (m.route.width > m.route.height * 1.25 && area.height > area.width * 1.25);
@@ -159,7 +160,7 @@ class _CityMapPainter extends CustomPainter {
     }
     canvas.restore();
 
-    final placed = <Rect>[Rect.fromLTRB(0, size.height - (phone ? 335 : 230), size.width, size.height)];
+    final placed = <Rect>[Rect.fromLTRB(0, size.height - card - 4, size.width, size.height)];
     final w0 = m.level.waypoints.first, w1 = m.level.waypoints.last;
     void marker(Offset o, Color col, double r) {
       final s = 1 + 0.12 * math.sin(time * 3);

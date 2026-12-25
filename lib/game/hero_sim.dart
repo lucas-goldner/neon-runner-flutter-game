@@ -840,8 +840,10 @@ class HeroSim {
     final k = stumbleTimer > 0 ? 2.6 : (l > speed ? 4.4 : 3.4);
     speed += (l - speed) * math.min(1, dt * k);
     s = math.min(spline.length, s + speed * dt);
+    final roadY = _now.y;
     spline.sample(s, _now);
     final d = _now;
+    final climb = d.surface == 'hero_ramp' ? 0.0 : math.max(0.0, d.y - roadY);
     final f = math.max(3.6, d.halfWidth - 1.05);
     _lift = _floorLift(d.y);
     groundY = d.y + _lift;
@@ -1124,7 +1126,8 @@ class HeroSim {
       fastFall = false;
     } else {
       vy -= kGravity * dt;
-      y += vy * dt;
+      // a jump rises with a climbing road, so it clears as much as on the flat
+      y += vy * dt + (jumpCount > 0 && !fastFall ? climb : 0);
       if (flipStyle == 'front') flipPhase = _clamp(flipPhase + dt * 1.85, 0, 1);
       if (pendingRail >= 0 && activeRail < 0) {
         final r = rails[pendingRail];
