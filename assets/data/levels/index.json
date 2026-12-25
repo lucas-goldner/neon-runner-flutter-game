@@ -12,10 +12,28 @@
   "id": "sao_paulo",
   "name": "São Paulo",
   "country": "Brasil",
-  "subtitle": "Minhocão → Copan → Anhangabaú → Estação da Luz",
+  "subtitle": "Minhocão → Anhangabaú → Luz",
   "blurb": "Mural canyons, a runaway metrô and one last sprint for the station clock.",
   "accent": "#19E68C",
   "lengthM": 3597
+ },
+ {
+  "id": "new_york",
+  "name": "New York",
+  "country": "USA",
+  "subtitle": "Broadway → Brooklyn Bridge → DUMBO",
+  "blurb": "Ticker tape, a runaway El and a sprint through the stone arches over the East River.",
+  "accent": "#FFC629",
+  "lengthM": 3433
+ },
+ {
+  "id": "london",
+  "name": "London",
+  "country": "United Kingdom",
+  "subtitle": "Big Ben → London Eye → Tower Bridge",
+  "blurb": "Drop in at Big Ben, sprint under the Eye, ride the brick viaducts past the Shard and storm Tower Bridge.",
+  "accent": "#FF2B47",
+  "lengthM": 4183
  },
  {
   "id": "berlin",

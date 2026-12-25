@@ -113,7 +113,7 @@ class TrackProps {
         ..box(v(sx, 1.55, 0), v(0.16, 3.1, 0.16), 0)
         ..box(v(sx, 0.08, 0), v(0.5, 0.16, 0.7), 0);
     }
-    frame.box(v(0, 2.24, 0), v(3.1, 1.4, 0.1), 0);
+    // open frame: the chase camera follows through right behind the slide
     glow
       ..box(v(0, 1.44, 0), v(3.3, 0.16, 0.2), 0)
       ..box(v(0, 3.06, 0), v(3.3, 0.1, 0.2), 0);
@@ -210,13 +210,15 @@ class TrackProps {
 
   // ---------------------------------------------------------- landmarks
   void _landmarks() {
-    for (final l0 in level.landmarks) {
-      final l = l0 as Map<String, dynamic>;
-      final p = l['pos'] as List<dynamic>;
-      ref.add(PrimModel(l['parts'] as List<dynamic>).node('Landmark_${l['id']}')
-        ..localTransform =
-            GlbLibrary.slot(_d(p[0]), _d(p[1]), _d(p[2]), _d(l['yaw']), vm.Vector3.all(_d(l['scale'], 1))));
-    }
+    if (level.landmarks.isEmpty) return;
+    ref.add(PrimModel.merged([
+      for (final l in level.landmarks)
+        (
+          l['parts'] as List<dynamic>,
+          GlbLibrary.slot(_d((l['pos'] as List)[0]), _d((l['pos'] as List)[1]), _d((l['pos'] as List)[2]), _d(l['yaw']),
+              vm.Vector3.all(_d(l['scale'], 1))),
+        ),
+    ]).node('CityLandmarks'));
   }
 
   // -------------------------------------------------------------- water

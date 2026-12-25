@@ -4,7 +4,7 @@ import 'package:flutter_scene/scene.dart' as fs;
 import 'package:vector_math/vector_math.dart' as vm;
 
 import 'mesh_buf.dart';
-import 'world_builder.dart' show hexColor, pbr;
+import 'world_builder.dart' show hexColor, pbr, unlit;
 
 double _d(dynamic v, [double fb = 0]) => (v as num?)?.toDouble() ?? fb;
 List<double> _l(dynamic v) => [for (final e in v as List<dynamic>) (e as num).toDouble()];
@@ -19,16 +19,53 @@ class PrimModel {
   /// One mesh per distinct material.
   final List<(fs.MeshGeometry, fs.Material)> pieces;
 
-  factory PrimModel(List<dynamic> parts) {
+  factory PrimModel(List<dynamic> parts) => PrimModel.merged([(parts, vm.Matrix4.identity())], moonlit: false);
+
+  /// Bakes several placed part lists into one model. Colours live in the
+  /// vertices, so everything collapses into a few materials: opaque parts by
+  /// coarse roughness / metalness, all glowing parts in one unlit mesh (their
+  /// moonlight is baked when [moonlit]), and glass per colour.
+  factory PrimModel.merged(List<(List<dynamic>, vm.Matrix4)> models, {bool moonlit = true}) {
     final bufs = <String, MeshBuf>{};
     final mats = <String, fs.Material>{};
-    for (final p0 in parts) {
-      final p = p0 as Map<String, dynamic>;
-      final key = [for (final k in const ['color', 'emissive', 'glow', 'rough', 'metal', 'alpha']) '${p[k]}'].join('|');
-      final buf = bufs.putIfAbsent(key, MeshBuf.new);
-      mats.putIfAbsent(key, () => _material(p));
-      for (final m in _copies(p)) {
-        _tessellate(p, buf, m);
+    for (final (parts, at) in models) {
+      for (final p0 in parts) {
+        final p = p0 as Map<String, dynamic>;
+        final alpha = _d(p['alpha'], 1);
+        final em = p['emissive'] as String?;
+        final base = hexColor((p['color'] as String?) ?? '#8899AA');
+        final rough = _d(p['rough'], 0.62), metal = _d(p['metal'], 0.1);
+        final String key;
+        if (alpha < 1) {
+          key = 'glass|${p['color']}|$alpha|$em|${p['glow']}';
+          mats.putIfAbsent(key, () => _glass(p, alpha));
+          _paint = (_) => _white;
+        } else if (em != null && _d(p['glow'], 1) > 0.02) {
+          key = 'glow';
+          mats.putIfAbsent(key, () => unlit(_white.clone()));
+          final glow = _d(p['glow'], 1), e = hexColor(em, glow);
+          // softly lit stone keeps its shape: faces turned away glow less
+          final soft = ((1.6 - glow) / 1.2).clamp(0.0, 1.0) * 0.42;
+          _paint = (n) {
+            final k = 1 - soft * (0.5 - 0.5 * n.dot(_key));
+            final sun = moonlit ? math.max(0.0, n.dot(_moon)) * 0.42 : 0.12;
+            final sky = 0.5 + 0.5 * n.y;
+            return vm.Vector4(
+                e.x * k + base.x * (0.03 + 0.05 * sky + sun * 0.72),
+                e.y * k + base.y * (0.045 + 0.08 * sky + sun * 0.82),
+                e.z * k + base.z * (0.085 + 0.15 * sky + sun),
+                1);
+          };
+        } else {
+          final r = rough < 0.4 ? 0.28 : (rough < 0.72 ? 0.58 : 0.85), m = metal > 0.45 ? 0.7 : 0.08;
+          key = 'solid|$r|$m';
+          mats.putIfAbsent(key, () => pbr(_white.clone(), roughness: r, metallic: m));
+          _paint = (_) => base;
+        }
+        final buf = bufs.putIfAbsent(key, () => MeshBuf()..useColors = true);
+        for (final m in _copies(p)) {
+          _tessellate(p, buf, at * m);
+        }
       }
     }
     return PrimModel._([
@@ -37,18 +74,22 @@ class PrimModel {
     ]);
   }
 
-  static fs.Material _material(Map<String, dynamic> p) {
-    final a = _d(p['alpha'], 1);
+  static final vm.Vector4 _white = vm.Vector4(1, 1, 1, 1);
+
+  /// Direction towards the moon in the level frame (see `_configureLighting`).
+  static final vm.Vector3 _moon = vm.Vector3(0.7427, 0.48, -0.4737).normalized();
+
+  static final vm.Vector3 _key = vm.Vector3(0.55, 0.45, 0.7).normalized();
+
+  /// Vertex colour for a face normal of the part being tessellated.
+  static vm.Vector4 Function(vm.Vector3 n) _paint = (_) => _white;
+
+  static fs.Material _glass(Map<String, dynamic> p, double a) {
     final m = pbr(hexColor((p['color'] as String?) ?? '#8899AA', 1, a),
-        roughness: _d(p['rough'], 0.62), metallic: _d(p['metal'], 0.1));
+        roughness: _d(p['rough'], 0.62), metallic: _d(p['metal'], 0.1), doubleSided: false);
     final em = p['emissive'] as String?;
     if (em != null) m.emissiveFactor = hexColor(em, _d(p['glow'], 1));
-    if (a < 1) {
-      m
-        ..alphaMode = fs.AlphaMode.blend
-        ..doubleSided = false;
-    }
-    return m;
+    return m..alphaMode = fs.AlphaMode.blend;
   }
 
   static List<vm.Matrix4> _copies(Map<String, dynamic> p) {
@@ -92,8 +133,9 @@ class PrimModel {
     final cen = q.fold(vm.Vector3.zero(), (vm.Vector3 a, v) => a + v) / q.length.toDouble();
     if (n.dot(cen - ref) < 0) n = -n;
     final base = b.vertexCount;
+    final col = _paint(n);
     for (final v in q) {
-      b.vertex(v, n, v.x * 0.1, v.z * 0.1 + v.y * 0.1);
+      b.vertex(v, n, v.x * 0.1, v.z * 0.1 + v.y * 0.1, col);
     }
     void tri(int i, int j, int k) {
       if ((q[j] - q[i]).cross(q[k] - q[i]).dot(n) >= 0) {

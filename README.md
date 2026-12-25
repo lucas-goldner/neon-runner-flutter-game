@@ -17,7 +17,12 @@ Pick a city on the title map (or open one directly with `?city=rome` on the web)
 
 | City | Route |
 | --- | --- |
-<!-- cities -->
+| Tokyo (8.9 km) | Shibuya → Shinjuku → Google Tokyo |
+| São Paulo (3.6 km) | Minhocão → Anhangabaú → Luz |
+| New York (3.4 km) | Broadway → Brooklyn Bridge → DUMBO |
+| London (4.2 km) | Big Ben → London Eye → Tower Bridge |
+| Berlin (3.4 km) | Brandenburger Tor → Museumsinsel → Alexanderplatz |
+| Rome (3.0 km) | Porta del Popolo → Via Sacra → Colosseo |
 
 Each city is a small Python file plus an OpenStreetMap extract in `tools/levelkit/cities/`; see `tools/levelkit/README.md` to change one or add your own.
 

@@ -487,14 +487,15 @@ class HeroSim {
       ];
   final List<Vehicle> _carPool = [], _trainPool = [];
   math.Random _poolRng = math.Random(7);
-  Vehicle? _lastCar, _lastTrain;
-  double _carGap = 30, _trainGap = 110;
+  Vehicle? _lastTrain;
+  double _carCursor = 0, _trainGap = 110;
 
   void _setupPools() {
     _carPool.clear();
     _trainPool.clear();
     _poolRng = math.Random(7);
-    _lastCar = _lastTrain = null;
+    _lastTrain = null;
+    _carCursor = 0;
     // Weighted vehicle deck from the city's own fleet (or the Tokyo one).
     final deck = <(String, List<double>?)>[
       for (final v in level.vehicles)
@@ -555,9 +556,8 @@ class HeroSim {
     v.yaw = v.dir >= 0 ? _tmp.yaw : _tmp.yaw + math.pi;
   }
 
-  /// Subway-Surfers-style pools: street cars (same direction, 12.5 m/s) are
-  /// spawned 175 m ahead in groups that always leave a lane open; oncoming
-  /// Yamanote trains (9 m/s) run in the outer viaduct lanes.
+  /// Street cars (same direction, 6.5 m/s) come in groups that always leave a
+  /// lane open; oncoming trains (9 m/s) run in the outer lanes of a deck.
   void _updatePools(double dt) {
     final playing = state.phase == AppPhase.playing;
     for (final v in [..._carPool, ..._trainPool]) {
@@ -573,31 +573,33 @@ class HeroSim {
       _place(v);
     }
     if (!playing) return;
-    // street cars
-    final ca = s + 175;
-    final cb = _blockAt(trafficBlocks, ca);
-    if (cb != null && ca <= cb[1] - 110 &&
-        (_lastCar == null || !_lastCar!.active || ca - _lastCar!.s >= _carGap)) {
-      final lanes = [-1, 0, 1]..shuffle(_poolRng);
-      final n = _poolRng.nextDouble() < 0.35 ? 1 : 2;
-      for (int i = 0; i < n; i++) {
-        final v = _free(_carPool);
-        if (v == null) break;
-        v
-          ..laneIndex = lanes[i]
-          ..s = ca + i * _poolRng.nextDouble() * 5
-          ..speed = 12.5
-          ..dir = 1
-          ..startS = cb[0]
-          ..endS = cb[1]
-          ..active = true
-          ..nearMissCd = 0
-          ..hoodCd = 0
-          ..roofVaultCd = 0;
-        _place(v);
-        _lastCar = v;
+    // street cars: crawling city traffic, laid out block by block just beyond
+    // the view so a block is full of cars from its first metre to its last
+    for (final b in trafficBlocks) {
+      if (b[1] < s) continue;
+      if (b[0] > s + 175) break;
+      _carCursor = math.max(_carCursor, math.max(b[0] + 14, s + 70));
+      while (_carCursor <= math.min(s + 175, b[1] - 40)) {
+        final lanes = [-1, 0, 1]..shuffle(_poolRng);
+        final n = _poolRng.nextDouble() < 0.35 ? 1 : 2;
+        for (int i = 0; i < n; i++) {
+          final v = _free(_carPool);
+          if (v == null) break;
+          v
+            ..laneIndex = lanes[i]
+            ..s = _carCursor + i * _poolRng.nextDouble() * 4
+            ..speed = 6.5
+            ..dir = 1
+            ..startS = b[0]
+            ..endS = b[1] + 12
+            ..active = true
+            ..nearMissCd = 0
+            ..hoodCd = 0
+            ..roofVaultCd = 0;
+          _place(v);
+        }
+        _carCursor += 25 + _poolRng.nextDouble() * 9;
       }
-      _carGap = 19 + _poolRng.nextDouble() * 9;
     }
     // oncoming trains
     final ta = s + 230;
