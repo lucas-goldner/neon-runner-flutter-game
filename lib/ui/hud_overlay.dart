@@ -39,6 +39,9 @@ class HudOverlay extends StatelessWidget {
     final width = MediaQuery.sizeOf(context).width;
     final compact = width <= 1360;
     final narrow = width <= 1180;
+    // Portrait phones: pills stack, and captions sit above the minimap.
+    final phone = width < 760;
+    final edge = phone ? 12.0 : 20.0;
     final photo = state.photoMode;
     final finale = state.phase == AppPhase.finale;
     final callout = state.callout;
@@ -53,14 +56,25 @@ class HudOverlay extends StatelessWidget {
           child: Stack(
             children: [
               Positioned(
-                top: 20,
-                left: 20,
-                child: _TelemetryPill(state: state, compact: compact),
+                top: phone ? 12 : 20,
+                left: edge,
+                right: phone ? edge : null,
+                child: Align(
+                  alignment: Alignment.topLeft,
+                  widthFactor: 1,
+                  heightFactor: 1,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: _TelemetryPill(state: state, compact: compact, brand: width >= 940),
+                  ),
+                ),
               ),
               Positioned(
-                top: 20,
-                right: 20,
+                top: phone ? 72 : 20,
+                right: edge,
                 child: _ActionsPill(
+                  keys: width >= 940,
+                  onCities: onCities,
                   state: state,
                   compact: compact,
                   onToggleAutoPilot: onToggleAutoPilot,
@@ -77,8 +91,8 @@ class HudOverlay extends StatelessWidget {
           child: Stack(
             children: [
               Positioned(
-                right: 20,
-                bottom: 20,
+                right: edge,
+                bottom: edge,
                 child: MinimapPill(state: state, level: level),
               ),
             ],
@@ -94,18 +108,20 @@ class HudOverlay extends StatelessWidget {
           ),
 
         if (!photo && state.onboardingVisible && !finale)
-          const Positioned(
-            left: 0,
-            right: 0,
-            bottom: 28,
-            child: IgnorePointer(child: Center(child: _OnboardingHint())),
+          Positioned(
+            left: 12,
+            right: 12,
+            bottom: phone ? 232 : 28,
+            child: const IgnorePointer(
+              child: Center(child: FittedBox(fit: BoxFit.scaleDown, child: _OnboardingHint())),
+            ),
           ),
 
         if (!photo && callout != null && !finale)
           Positioned(
             left: 0,
             right: 0,
-            bottom: 34,
+            bottom: phone ? 236 : 34,
             child: IgnorePointer(
               child: Center(
                 child: _CalloutPill(key: ValueKey(callout.id), callout: callout),
@@ -115,14 +131,15 @@ class HudOverlay extends StatelessWidget {
 
         if (!photo && finale)
           Positioned(
-            left: narrow ? 20 : 0,
-            right: narrow ? null : 0,
-            bottom: 22,
+            left: phone ? 12 : (narrow ? 20 : 0),
+            right: phone ? 12 : (narrow ? null : 0),
+            bottom: phone ? 214 : 22,
             child: _CardReveal(
               child: Center(
                 child: _FinaleBanner(
                   state: state,
                   narrow: narrow,
+                  phone: phone,
                   onPlayAgain: onPlayAgain,
                   onCities: onCities,
                   onPhoto: onTogglePhoto,
@@ -138,11 +155,17 @@ class HudOverlay extends StatelessWidget {
             bottom: 24,
             child: _CardReveal(
               child: Center(
-                child: _PhotoModeBar(
-                  preset: state.photoPreset,
-                  compact: compact,
-                  onPreset: onPhotoPreset,
-                  onResume: onTogglePhoto,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: _PhotoModeBar(
+                      preset: state.photoPreset,
+                      compact: compact,
+                      onPreset: onPhotoPreset,
+                      onResume: onTogglePhoto,
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -217,7 +240,8 @@ class _VDivider extends StatelessWidget {
 }
 
 class _TelemetryPill extends StatelessWidget {
-  const _TelemetryPill({required this.state, required this.compact});
+  const _TelemetryPill({required this.state, required this.compact, this.brand = true});
+  final bool brand;
   final GameState state;
   final bool compact;
 
@@ -283,8 +307,8 @@ class _TelemetryPill extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          // Brand chip.
-          Padding(
+          // Brand chip (dropped where the pills would collide).
+          if (brand) Padding(
             padding: EdgeInsets.only(right: compact ? 10 : 12),
             child: Row(
               mainAxisSize: MainAxisSize.min,
@@ -299,8 +323,8 @@ class _TelemetryPill extends StatelessWidget {
               ],
             ),
           ),
-          const _VDivider(),
-          SizedBox(width: gap - 1),
+          if (brand) const _VDivider(),
+          if (brand) SizedBox(width: gap - 1),
           SizedBox(
             height: 50,
             child: Row(
@@ -474,10 +498,16 @@ class _ActionsPill extends StatelessWidget {
     required this.onToggleAutoPilot,
     required this.onToggleMute,
     required this.onTogglePhoto,
+    required this.onCities,
+    this.keys = true,
   });
 
   final GameState state;
   final bool compact;
+
+  /// Show keyboard shortcuts (hidden on small, mostly touch, screens).
+  final bool keys;
+  final VoidCallback onCities;
   final VoidCallback onToggleAutoPilot;
   final VoidCallback onToggleMute;
   final VoidCallback onTogglePhoto;
@@ -512,6 +542,13 @@ class _ActionsPill extends StatelessWidget {
           ),
           const SizedBox(width: 4),
           _ActionButton(
+            onTap: onCities,
+            hPad: pad,
+            builder: (fg, _) =>
+                Text('Cities', style: Ui.ui(13, weight: FontWeight.w500, color: fg, height: 1)),
+          ),
+          const SizedBox(width: 4),
+          _ActionButton(
             onTap: onTogglePhoto,
             active: state.photoMode,
             hPad: pad,
@@ -523,8 +560,8 @@ class _ActionsPill extends StatelessWidget {
                 Text('Photo',
                     style: Ui.ui(13,
                         weight: FontWeight.w500, color: fg, height: 1)),
-                const SizedBox(width: 6),
-                const Kbd.pill('P'),
+                if (keys) const SizedBox(width: 6),
+                if (keys) const Kbd.pill('P'),
               ],
             ),
           ),
@@ -718,13 +755,14 @@ class _FinaleBanner extends StatelessWidget {
   const _FinaleBanner({
     required this.state,
     required this.narrow,
+    required this.phone,
     required this.onPlayAgain,
     required this.onCities,
     required this.onPhoto,
   });
 
   final GameState state;
-  final bool narrow;
+  final bool narrow, phone;
   final VoidCallback onPlayAgain, onCities;
   final VoidCallback onPhoto;
 
@@ -738,15 +776,7 @@ class _FinaleBanner extends StatelessWidget {
     final btnFont = narrow ? 13.0 : 13.5;
     final meta =
         '${state.maxSpeedKmh.round()} km/h · ${GameState.formatRunTime(state.runTimeSec)}';
-    return GlassDock(
-      color: Ui.surfaceGlassStrong,
-      padding: narrow
-          ? const EdgeInsets.fromLTRB(18, 10, 14, 10)
-          : const EdgeInsets.fromLTRB(22, 12, 16, 12),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Column(
+    final stats = Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -816,8 +846,10 @@ class _FinaleBanner extends StatelessWidget {
                 ],
               ),
             ],
-          ),
-          SizedBox(width: narrow ? 14 : 20),
+          );
+    final buttons = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
           _ActionButton(
             onTap: onPlayAgain,
             height: 36,
@@ -865,8 +897,26 @@ class _FinaleBanner extends StatelessWidget {
               ],
             ),
           ),
-        ],
-      ),
+      ],
+    );
+    return GlassDock(
+      color: Ui.surfaceGlassStrong,
+      padding: narrow
+          ? const EdgeInsets.fromLTRB(18, 10, 14, 10)
+          : const EdgeInsets.fromLTRB(22, 12, 16, 12),
+      child: phone
+          ? Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                FittedBox(fit: BoxFit.scaleDown, child: stats),
+                const SizedBox(height: 10),
+                FittedBox(fit: BoxFit.scaleDown, child: buttons),
+              ],
+            )
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [stats, SizedBox(width: narrow ? 14 : 20), buttons],
+            ),
     );
   }
 }

@@ -44,8 +44,10 @@ class _MapCache {
   }
 
   static final Map<ShibuyaLevel, _MapCache> _cache = {};
-  static _MapCache of(ShibuyaLevel level) =>
-      _cache.putIfAbsent(level, () => _MapCache._(level));
+  static _MapCache of(ShibuyaLevel level) {
+    if (!_cache.containsKey(level)) _cache.clear(); // one city at a time
+    return _cache.putIfAbsent(level, () => _MapCache._(level));
+  }
 
   final ShibuyaLevel level;
   late final double minX, maxX, minZ, maxZ;

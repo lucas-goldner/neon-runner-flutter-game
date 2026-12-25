@@ -307,8 +307,10 @@ class _MinimapData {
   }
 
   static final Map<ShibuyaLevel, _MinimapData> _cache = {};
-  static _MinimapData of(ShibuyaLevel l) =>
-      _cache.putIfAbsent(l, () => _MinimapData._(l));
+  static _MinimapData of(ShibuyaLevel l) {
+    if (!_cache.containsKey(l)) _cache.clear(); // one city at a time
+    return _cache.putIfAbsent(l, () => _MinimapData._(l));
+  }
 
   late final List<List<XZ>> roads, rails;
   late List<List<XZ>> river;

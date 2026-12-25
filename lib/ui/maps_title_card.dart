@@ -30,8 +30,38 @@ class MapsTitleCard extends StatelessWidget {
       if (c.id == cityId) city = c;
     }
     final chips = [
-      for (final c in cities) _CityChip(card: c, selected: c.id == cityId, onTap: () => onCity(c.id)),
+      for (final c in cities)
+        // padding instead of Wrap.spacing: IntrinsicWidth ignores the latter
+        Padding(
+          padding: const EdgeInsets.only(right: 8),
+          child: _CityChip(card: c, selected: c.id == cityId, onTap: () => onCity(c.id)),
+        ),
     ];
+    final title = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const PlasmaDot(),
+            const SizedBox(width: 10),
+            Text(
+              'NEON SCRAMBLE',
+              style: Ui.ui(28, weight: FontWeight.w700, letterSpacingEm: 0.05, height: 1),
+            ),
+          ],
+        ),
+        const SizedBox(height: 5),
+        Padding(
+          padding: const EdgeInsets.only(left: 18),
+          child: Text(
+            city?.subtitle ?? '',
+            style: Ui.ui(14, weight: FontWeight.w500, color: Ui.textStrongSub, height: 1.2),
+          ),
+        ),
+      ],
+    );
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -54,57 +84,17 @@ class MapsTitleCard extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  const PlasmaDot(),
-                                  const SizedBox(width: 10),
-                                  Text(
-                                    'NEON SCRAMBLE',
-                                    style: Ui.ui(
-                                      28,
-                                      weight: FontWeight.w700,
-                                      letterSpacingEm: 0.05,
-                                      height: 1,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 5),
-                              Padding(
-                                padding: const EdgeInsets.only(left: 18),
-                                child: Text(
-                                  city?.subtitle ?? '',
-                                  style: Ui.ui(
-                                    14,
-                                    weight: FontWeight.w500,
-                                    color: Ui.textStrongSub,
-                                    height: 1.2,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(width: 28),
-                          _PlayButton(onTap: onPlay),
-                        ],
-                      ),
-                      const SizedBox(height: 14),
-                      if (size.width >= 760)
+                      if (size.width < 700) ...[
+                        FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: title),
+                        const SizedBox(height: 14),
+                        _PlayButton(onTap: onPlay),
+                      ] else
                         Row(
-                          mainAxisSize: MainAxisSize.min,
-                          spacing: 8,
-                          children: chips,
-                        )
-                      else
-                        Wrap(spacing: 8, runSpacing: 8, children: chips),
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [title, const SizedBox(width: 28), _PlayButton(onTap: onPlay)],
+                        ),
+                      const SizedBox(height: 14),
+                      Wrap(runSpacing: 8, children: chips),
                       const SizedBox(height: 14),
                       Container(
                         padding: const EdgeInsets.only(top: 12),
@@ -113,12 +103,15 @@ class MapsTitleCard extends StatelessWidget {
                             top: BorderSide(color: Ui.borderSubtle),
                           ),
                         ),
-                        child: const ControlsStrip(
-                          items: [
-                            (['A', 'D'], 'Lanes', true),
-                            (['Space'], 'Jump / Roof Vault', false),
-                            (['S'], 'Slide', false),
-                          ],
+                        child: const FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: ControlsStrip(
+                            items: [
+                              (['A', 'D'], 'Lanes', true),
+                              (['Space'], 'Jump / Roof Vault', false),
+                              (['S'], 'Slide', false),
+                            ],
+                          ),
                         ),
                       ),
                     ],
@@ -304,6 +297,7 @@ class _PlayButton extends StatelessWidget {
           ),
         ),
         child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
           mainAxisSize: MainAxisSize.min,
           children: [
             const PlayTriangleIcon(size: 15, color: Ui.bgAbyssal),

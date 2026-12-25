@@ -622,6 +622,21 @@ class ShibuyaWorld {
       return c;
     }
 
+    // Landmark footprints and the lines of sight to them stay treeless.
+    final keep = [
+      for (final k in level.meta['treeClear'] as List<dynamic>? ?? const [])
+        [for (final v in k as List<dynamic>) (v as num).toDouble()],
+    ];
+    bool clearOf(double x, double z) {
+      for (final k in keep) {
+        final dx = k[2] - k[0], dz = k[3] - k[1], l = dx * dx + dz * dz;
+        final u = l < 1e-6 ? 0.0 : (((x - k[0]) * dx + (z - k[1]) * dz) / l).clamp(0.0, 1.0);
+        final ex = x - k[0] - u * dx, ez = z - k[1] - u * dz;
+        if (ex * ex + ez * ez < k[4] * k[4]) return true;
+      }
+      return false;
+    }
+
     for (final p in parks) {
       final poly = ShibuyaLevel.pts(p['points']);
       if (poly.length < 3) continue;
@@ -639,7 +654,7 @@ class ShibuyaWorld {
         for (double x = x0; x <= x1; x += step) {
           final jx = x + (rnd() - 0.5) * step * 0.9, jz = z + (rnd() - 0.5) * step * 0.9;
           final k = rnd(), hgt = 9 + rnd() * 13;
-          if (!inside(poly, jx, jz)) continue;
+          if (!inside(poly, jx, jz) || clearOf(jx, jz)) continue;
           final d = _routeDistXZ(jx, jz);
           if (d < 12.5 || d > 190) continue;
           final r = 3.2 + k * 3.4;

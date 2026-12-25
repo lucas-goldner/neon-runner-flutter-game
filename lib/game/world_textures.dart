@@ -29,6 +29,7 @@ class WorldTextures {
   final List<fs.Texture2D> googleGlyphs = [];
 
   static Future<WorldTextures> create(ShibuyaLevel level) async {
+    _signCache.clear(); // sign textures belong to one city
     final t = WorldTextures();
     final f = await _facade(seed: 7, glass: false);
     t.facadeBase = await fs.Texture2D.fromImage(f.$1);

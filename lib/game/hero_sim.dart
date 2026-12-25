@@ -1296,8 +1296,9 @@ class HeroSim {
         }
         if (pick == p.lane) {
           // boxed in by the neighbouring sets: thrown up onto the roof
-          y = _now.y + p.height + 0.12;
-          vy = 5.2;
+          s = p.start - 1.5;
+          vy = math.sqrt(2 * kGravity * math.max(0.6, _now.y + p.height + 1.0 - y));
+          speed = 2;
           grounded = false;
           jumpCount = 1;
           slideTimer = 0;

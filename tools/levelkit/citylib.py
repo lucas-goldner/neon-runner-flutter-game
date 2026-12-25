@@ -916,6 +916,21 @@ def build(city, city_dir):
             done.add(nme)
             lab('station', nme, x, z, '#E2E8F0', 4)
 
+    # ---- keep trees off landmarks and out of the line of sight to them
+    # capsules [x0, z0, x1, z1, r]
+    tree_clear = [[*map(r1, proj.ll(*c)), *map(r1, proj.ll(*c)), float(r)] for c, r in city.get('tree_clear', [])]
+    for l in lms:
+        v = np.array([q for _, f in lm_faces[l['id']] for q in f])
+        lo, hi = v[:, [0, 2]].min(0), v[:, [0, 2]].max(0)
+        c, rad = (lo + hi) / 2, float((hi - lo).max() / 2)
+        if rad > 140 or l.get('label') is False or 's' in l:
+            continue
+        tree_clear.append([r1(c[0]), r1(c[1]), r1(c[0]), r1(c[1]), r1(rad + 6)])
+        d, i = nearest_sample(c[None, :])
+        if d[0] < 320:  # view from ~100 m before the closest approach
+            w = SP[max(0, int(i[0]) - 50)]
+            tree_clear.append([r1(c[0]), r1(c[1]), r1(w[0]), r1(w[2]), r1(min(rad, 40) + 12)])
+
     # ---- finale
     fin = city['finale']
     pe, he = rt.at(length)
@@ -960,7 +975,7 @@ def build(city, city_dir):
                      'lengthM': round(length), 'landmarks': [l['name'] for l in lms if l.get('label', True)][:5]},
             'origin': {'lat': proj.lat, 'lon': proj.lon, 'label': city['subtitle']},
             'source': 'OpenStreetMap via Overpass API (ODbL)', 'worldBounds': wb, 'mapLabels': labels,
-            'finale': finale, 'theme': theme, 'landmarks': lms, 'water': water,
+            'finale': finale, 'theme': theme, 'landmarks': lms, 'water': water, 'treeClear': tree_clear,
             'vehicles': city.get('vehicles', []), 'carriage': city.get('carriage'),
         },
         'attribution': 'Map data © OpenStreetMap contributors, ODbL',

@@ -71,6 +71,7 @@ class _NeonScrambleGameScreenState extends State<NeonScrambleGameScreen>
   /// Loads a city into a fresh scene controller (loading screen, then the
   /// title map of that city). `?city=rome` opens one directly.
   Future<void> _openCity(String id) async {
+    if (_cities.isNotEmpty && _state.phase == AppPhase.loading) return;
     final cities = await CityCard.loadAll();
     if (!mounted) return;
     final known = cities.any((c) => c.id == id) ? id : 'tokyo';
@@ -88,7 +89,20 @@ class _NeonScrambleGameScreenState extends State<NeonScrambleGameScreen>
       }
     });
     if (old.started) old.dispose();
-    await _controller.initialize(known);
+    final c = _controller;
+    try {
+      await c.initialize(known);
+      if (_q['fixdt'] == '1') debugPrint('ready: $known');
+    } catch (e, st) {
+      debugPrint('city $known failed to load: $e\n$st');
+      if (mounted && identical(c, _controller)) {
+        // back to the picker with every chip tappable, so it can be retried
+        setState(() {
+          _cityId = '';
+          _state.phase = AppPhase.mapsTitle;
+        });
+      }
+    }
   }
 
   void _onTick(Duration elapsed) {

@@ -92,11 +92,12 @@ class ShibuyaSceneController {
     await fs.Scene.initializeStaticResources();
     level = await ShibuyaLevel.load(cityId);
     final city = level.isTokyo ? 'Shibuya' : level.cityName;
-    if (!level.isTokyo) {
-      state
-        ..finaleTitle = level.finale.hudTitle
-        ..finaleColors = level.finale.colors;
-    }
+    if (_disposed) return;
+    state
+      ..finaleTitle = level.finale.hudTitle
+      ..finaleColors = level.isTokyo
+          ? const ['#4285F4', '#EA4335', '#FBBC05', '#4285F4', '#34A853', '#EA4335']
+          : level.finale.colors;
     state.setLoading(0.18, 'Loading $city...');
     if (!level.isTokyo) {
       _tx = level.waypoints.first.x;
@@ -118,14 +119,19 @@ class ShibuyaSceneController {
     }
     int loaded = 0;
     glb = await GlbLibrary.load(
-        onProgress: (l) => state.setLoading(0.32 + 0.06 * ++loaded, l));
+        onProgress: (l) {
+          if (!_disposed) state.setLoading(0.32 + 0.06 * ++loaded, l);
+        });
+    if (_disposed) return;
     state.setLoading(0.66, level.isTokyo ? 'Preparing Shibuya Crossing...' : 'Painting $city signs...');
     final tex = await WorldTextures.create(level);
     state.setLoading(0.74, 'Building $city streets...');
     world = ShibuyaWorld(level, sim.spline, tex, glb);
     await world.buildCity();
+    if (_disposed) return;
     world.build();
     await world.glbWorld.buildSigns();
+    if (_disposed) return;
     await world.glbWorld.buildSignFaces();
     await world.glbWorld.media?.update(0, 1.8, force: true);
     scene.add(world.root);
@@ -484,8 +490,13 @@ class ShibuyaSceneController {
     }
   }
 
-  void moveLane(int dir) => sim.moveLane(dir);
-  void releaseLane(int dir) => sim.releaseLane(dir);
+  void moveLane(int dir) {
+    if (initialized) sim.moveLane(dir);
+  }
+
+  void releaseLane(int dir) {
+    if (initialized) sim.releaseLane(dir);
+  }
 
   void jump() {
     if (state.phase == AppPhase.playing && !state.autoPilot) sim.pressJump();
@@ -1371,6 +1382,7 @@ class ShibuyaSceneController {
   void dispose() {
     _disposed = true;
     scene.removeAll();
+    scene.dispose();
   }
 }
 

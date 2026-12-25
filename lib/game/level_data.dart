@@ -54,7 +54,7 @@ class CityCard {
   static List<CityCard> all = const [];
   static Future<List<CityCard>> loadAll() async {
     if (all.isNotEmpty) return all;
-    final text = await rootBundle.loadString('assets/data/levels/index.json');
+    final text = await rootBundle.loadString('assets/data/levels/index.json', cache: false);
     return all = [
       for (final c in jsonDecode(text) as List<dynamic>) CityCard.fromJson(c as Map<String, dynamic>),
     ];
@@ -72,7 +72,8 @@ class ShibuyaLevel {
   /// Loads a level by city id (`tokyo` is the original Shibuya level).
   static Future<ShibuyaLevel> load([String id = 'tokyo']) async {
     final text = await rootBundle.loadString(
-        id == 'tokyo' ? 'assets/data/shibuya_level.json' : 'assets/data/levels/$id.json');
+        id == 'tokyo' ? 'assets/data/shibuya_level.json' : 'assets/data/levels/$id.json',
+        cache: false); // megabytes per city; a failed load must be retryable
     return ShibuyaLevel.parse(text);
   }
 

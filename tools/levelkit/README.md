@@ -38,6 +38,8 @@ CITY = dict(
     vehicles=[...], carriage=dict(...), signs=[...], road_signs=[...], theme=dict(...),
     # optional: max_buildings=2000, skyline_min=75 (m), seed=7, skip_buildings=[osm ids],
     # clear_circles=[((lat, lon), radius_m)], extra_queries=[overpass ql],
+    # tree_clear=[((lat, lon), radius_m)]: open lawns without trees (landmark
+    #   footprints and the sight lines to them are kept clear automatically),
     # default_height=lambda tags, area, u, x, z: metres   (u = stable random 0..1)
 )
 if __name__ == '__main__':
