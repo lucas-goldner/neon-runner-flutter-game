@@ -1,0 +1,11 @@
+[
+ {
+  "id": "tokyo",
+  "name": "Tokyo",
+  "country": "Japan",
+  "subtitle": "Shibuya → Shinjuku → Google Tokyo",
+  "blurb": "Scramble Crossing to Shinjuku and back on the Yamanote.",
+  "accent": "#FF4F00",
+  "lengthM": 8913
+ }
+]
