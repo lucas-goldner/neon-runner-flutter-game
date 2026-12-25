@@ -918,6 +918,8 @@ def main():
             seen.add(e['id'])
             new_b.append(b)
     lvl['buildings'] = base['buildings'] + new_b
+    import walls
+    walls.separate(lvl['buildings'])
     print(f'buildings +{len(new_b)}', file=sys.stderr)
 
     # ---- 11. neon blade signs / billboards on OSM walls facing the new street leg

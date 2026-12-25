@@ -20,6 +20,7 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(ROOT, 'tools', 'shinjuku_extension'))
 import build_level as bl  # noqa: E402  (geometry / graph helpers)
 import obstacles as ob  # noqa: E402
+import walls as wall_fix  # noqa: E402
 
 MIRRORS = ['https://overpass.kumi.systems/api/interpreter',
            'https://overpass.private.coffee/api/interpreter',
@@ -743,6 +744,7 @@ def build(city, city_dir):
         label = leg['name'].upper()
         pop.layout(a, b, mixes, lambda s, label=label: label, (a / length), (b / length))
     ob.polish(pop, 70.0, end)
+    wall_fix.separate(buildings)
     # cars that dash across start 9 m from the centre line: no walls there
     corners = np.array([p for b in buildings for p in b['footprint']] or [[1e6, 1e6]], float)
 
