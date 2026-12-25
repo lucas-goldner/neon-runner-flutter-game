@@ -91,18 +91,40 @@ class ShibuyaSceneController {
   /// The city's shaders and colour mood.
   late CityShaders shaders;
 
-  GfxQuality _quality = GfxQuality.fromUrl();
-  GfxQuality get quality => _quality;
-  set quality(GfxQuality q) {
-    _quality = q;
+  /// Applies [GfxQuality.current]; also called when the player changes it.
+  void refreshQuality() {
     if (initialized) _applyQuality();
   }
 
+  /// The merged city meshes never move, so their moon shadows are cached.
+  void _markStatic(fs.Node n) {
+    const moving = {'WetMirror', 'CitySkyDome', 'PegmanWorldRoot'};
+    if (moving.contains(n.name)) return;
+    if (n.name.startsWith('Osm') || n.name.startsWith('Deck') || n.name.startsWith('StreetLamp') ||
+        n.name.startsWith('CityLandmarks') || n.name.startsWith('ParkTree')) {
+      n.shadowStatic = true;
+    }
+    for (final c in n.children) {
+      _markStatic(c);
+    }
+  }
+
   void _applyQuality() {
+    final q = GfxQuality.current;
     // Fixed-step runs (screenshots) keep a steady resolution.
-    _quality.applyTo(scene, adaptive: Uri.base.queryParameters['fixdt'] != '1');
-    shaders.apply(_quality.resolved);
-    world.setMirrorScale(_quality.mirrorScale);
+    final light = scene.directionalLight;
+    if (light != null) {
+      light
+        ..castsShadow = q.resolved == GfxQuality.high
+        ..shadowCascadeCount = 3
+        ..shadowMaxDistance = 110
+        ..shadowMapResolution = 1536
+        ..shadowSoftness = 0.12
+        ..shadowAmbientStrength = 0.25;
+    }
+    q.applyTo(scene, adaptive: Uri.base.queryParameters['fixdt'] != '1');
+    shaders.apply(q.resolved);
+    world.setMirrorScale(q.mirrorScale);
   }
 
   bool _disposed = false;
@@ -128,6 +150,8 @@ class ShibuyaSceneController {
     state.setLoading(0.32, 'Lighting the $city night sky...');
     shaders = await CityShaders.load(level);
     if (_disposed) return;
+    PrimModel.glowMaterial = shaders.model;
+    PrimModel.leafMaterial = shaders.foliage;
     _configureLighting();
     // A cool or warm fill from behind the runner's shoulder, opposite the moon.
     scene.add(fs.Node(name: 'CityRimLight')
@@ -162,7 +186,7 @@ class ShibuyaSceneController {
     // fog cut-off that keeps it unhazed) out so nothing is swallowed by it.
     _skyDome = NeonEnvironment.buildSkyDome(shaders.sky, radius: 2200);
     world.refRoot.add(_skyDome!);
-    pegman = GlbPegman(glb)..attach(world.refRoot);
+    pegman = GlbPegman(glb, shaders.hero)..attach(world.refRoot);
     // googleBeaconLight: 6 m in front of the GLB sign's middle letter,
     // 1.5 m up — (245.5, 30, 256.4) as measured in the demo's scene (the
     // level meta signCenter predates the GLB tower).
@@ -177,6 +201,7 @@ class ShibuyaSceneController {
     fx = NeonFx(world.refRoot);
     state.setLoading(0.95, 'Placing ${level.finale.name}...');
     _applyQuality();
+    _markStatic(world.root);
     initialized = true;
     state.setLoading(1.0, '$city ready');
     await Future<void>.delayed(const Duration(milliseconds: 250));

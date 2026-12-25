@@ -644,8 +644,8 @@ class ShibuyaWorld {
         geometry: fs.CylinderGeometry(bottomRadius: 0.34, topRadius: 0.22, height: 1, radialSegments: 6),
         material: pbr(hexColor('#2A2420'), roughness: 0.9));
     final cm = fs.InstancedMesh(
-        geometry: fs.SphereGeometry(radius: 1, segments: 7, rings: 5),
-        material: pbr(hexColor((level.theme['tree'] as String?) ?? '#18382E'), roughness: 0.86, emissive: hexColor('#06140F', 0.6)));
+        geometry: fs.SphereGeometry(radius: 1, segments: 14, rings: 9),
+        material: shaders.foliage);
     for (final m in trunks) {
       tm.addInstance(m);
     }
@@ -915,9 +915,7 @@ class ShibuyaWorld {
         curbs.box(vm.Vector3(cx + off * ca, 0.21, cz - off * sa), vm.Vector3(0.65, 0.42, l + 1.2), u);
       }
     }
-    final m = pbr(hexColor('#07182F'), emissive: hexColor('#0C284D', 0.34), metallic: 0.28, roughness: 0.08);
-    riverMats.add(m);
-    refRoot.add(fs.Node(name: 'ShibuyaRiverWater', mesh: fs.Mesh(water.build(), m)));
+    mirrorRef.add(fs.Node(name: 'ShibuyaRiverWater', mesh: fs.Mesh(water.build(), shaders.water)));
     refRoot.add(fs.Node(
         name: 'ShibuyaRiverCurbs',
         mesh: fs.Mesh(curbs.build(), pbr(hexColor('#243045'), roughness: 0.72, metallic: 0.3))));

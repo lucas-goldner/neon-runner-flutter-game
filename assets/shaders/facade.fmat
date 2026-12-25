@@ -182,7 +182,7 @@ fragment {
       // far away the grid melts into its average instead of shimmering
       float blur = smoothstep(0.22, 0.75, max(px.x / bw, px.y / fh));
       float area = (hi.x - lo.x) * (hi.y - lo.y) / (bw * fh);
-      vec3 mean = mix(material_params.window, vec3(0.72, 0.88, 1.0), style == 0 ? 0.1 : 0.45) * occ * area * 0.5;
+      vec3 mean = mix(material_params.window, vec3(0.72, 0.88, 1.0), style == 0 ? 0.1 : 0.3) * occ * area * 0.42;
 
       vec3 inside = lamp * 0.62;
       if (material_params.detail > 0.5 && blur < 0.6 && power > 0.0) {
@@ -212,6 +212,11 @@ fragment {
       }
       glass = win * (1.0 - bar);
       vec3 near = inside * power * 0.95;
+      // groups of rooms still switch on and off in the distance
+      highp vec2 block = floor(g / vec2(style == 0 ? 1.0 : 2.0, 1.0));
+      float patch_on = smoothstep(0.35, 0.75, H2(block + seed * 2.7));
+      float melt = smoothstep(0.9, 2.2, max(px.x / bw, px.y / fh));
+      mean *= mix(0.25 + 2.1 * patch_on, 1.0, melt);
       glow += mix(near * glass, mean, blur);
       glass *= 1.0 - blur;
 

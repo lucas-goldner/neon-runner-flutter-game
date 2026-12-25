@@ -13,6 +13,8 @@ material {
     { type: float, name: rain, default: 1 },
     { type: float, name: mirror, default: 1 },
     { type: float, name: plane_y, default: 0 },
+    { type: float, name: carpet, default: 0 },
+    { type: vec3, name: lights, default: [1, 0.7, 0.4] },
   ],
 }
 
@@ -71,7 +73,7 @@ fragment {
       float t = GetTime();
       slope = (Drops(p * 1.35, t * 1.1) + Drops(p * 2.1 + 4.7, t * 1.45 + 0.37) * 0.7) * near * material_params.rain;
     }
-    highp vec2 chop = vec2(Noise(p * 5.0) - 0.5, Noise(p * 5.0 + 17.0) - 0.5) * (1.0 - puddle) * near;
+    highp vec2 chop = vec2(Noise(p * 5.0) - 0.5, Noise(p * 5.0 + 17.0) - 0.5) * (1.0 - puddle) * near * 0.45;
 
     float ndv = clamp(GetViewDirection().y, 0.0, 1.0);
     float grazing = pow(1.0 - ndv, 3.0);
@@ -85,18 +87,18 @@ fragment {
     }
     if (live > 0.001) {
       highp vec2 uv = vec2(0.5 + 0.5 * clip.x / clip.w, 0.5 - 0.5 * clip.y / clip.w);
-      uv += slope * vec2(0.016, 0.03) + chop * vec2(0.012, 0.05);
+      uv += slope * vec2(0.012, 0.022) + chop * vec2(0.012, 0.05);
       // damp tarmac smears a light into a long streak, still water keeps it
       float len = mix(0.15, 0.012, puddle);
-      float jitter = Hash(gl_FragCoord.xy) - 0.5;
+      float jitter = fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(0.06711, 0.00584)))) - 0.5;
       float side = mix(0.006, 0.0008, puddle);
       vec3 sum = vec3(0.0);
       float total = 0.0;
-      for (int i = 0; i < 6; i++) {
-        float k = (float(i) + 0.5 + jitter * 0.9) / 6.0;
+      for (int i = 0; i < 10; i++) {
+        float k = (float(i) + 0.5 + jitter * 0.5) / 10.0;
         float q = (k - 0.4) * len;
         float weight = 1.0 - 0.75 * abs(k - 0.4) / 0.6;
-        sum += Mirror(uv + vec2((float(i) - 2.5) * side * (i % 2 == 0 ? 1.0 : -1.0), q)) * weight;
+        sum += Mirror(uv + vec2((float(i) - 4.5) * side * 0.6 * (i % 2 == 0 ? 1.0 : -1.0), q)) * weight;
         total += weight;
       }
       refl = mix(refl * 0.35, sum / total, live);
@@ -109,6 +111,24 @@ fragment {
     material.roughness = mix(0.92, 0.6, puddle);
     material.metallic = 0.0;
     material.specular = 0.12;
-    material.emissive = refl * gloss;
+    vec3 glow = refl * gloss;
+    if (material_params.carpet > 0.5 && dist > 90.0) {
+      // far off, the open ground is the rest of the city: street lights in
+      // loose rows and darker blocks between them
+      highp vec2 q = mat2(0.92, -0.39, 0.39, 0.92) * p / 17.0;
+      highp vec2 cell = floor(q);
+      highp vec2 f = (fract(q) - 0.5) * 17.0 + (vec2(Hash(cell), Hash(cell + 5.1)) - 0.5) * 7.0;
+      vec2 foot = max(fwidth(p), vec2(0.02));
+      float size = 0.55;
+      vec2 r = max(vec2(size), foot * 0.8);
+      float dot_on = exp(-dot(f / r, f / r) * 1.4) * (size * size) / (r.x * r.y);
+      float h = Hash(cell + 41.0);
+      float town = smoothstep(0.35, 0.6, Noise(p * 0.006 + 3.0));
+      vec3 hue = mix(material_params.lights, vec3(0.7, 0.9, 1.2), step(0.86, fract(h * 13.0)));
+      float melt = smoothstep(4.0, 14.0, max(foot.x, foot.y));
+      vec3 points = hue * (mix(step(0.45, h) * dot_on * 5.0, 0.012, melt));
+      glow += points * town * smoothstep(90.0, 190.0, dist);
+    }
+    material.emissive = glow;
   }
 }

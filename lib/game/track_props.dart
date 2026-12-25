@@ -173,7 +173,7 @@ class TrackProps {
     }
     final im = fs.InstancedMesh(
         geometry: b.build(),
-        material: pbr(hexColor('#FFD257'), emissive: hexColor('#FFB21A', 1.5), roughness: 0.2, metallic: 0.6));
+        material: world.shaders.gem);
     for (int i = 0; i < _maxSparks; i++) {
       im.addInstance(_hidden);
     }
@@ -268,8 +268,9 @@ class TrackProps {
           ..tri(base + t[i], base + t[i + 2], base + t[i + 1]);
       }
     }
-    _add(b, pbr(hexColor('#07182F'), emissive: hexColor('#0C2C56', 0.42), metallic: 0.28, roughness: 0.12),
-        'CityWater');
+    if (!b.isEmpty) {
+      world.mirrorRef.add(fs.Node(name: 'CityWater', mesh: fs.Mesh(b.build(), world.shaders.water)));
+    }
     // Street-level bridges: a strip of tarmac (and stone parapets) carries
     // the track wherever it crosses the water at grade.
     bool wet(double x, double z) {

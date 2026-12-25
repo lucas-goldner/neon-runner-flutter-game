@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../game/level_data.dart';
+import '../game/quality.dart';
 import 'hud_icons.dart';
 import 'ui_tokens.dart';
 
@@ -14,9 +15,11 @@ class MapsTitleCard extends StatelessWidget {
     required this.cities,
     required this.cityId,
     required this.onCity,
+    required this.onQuality,
   });
 
   final VoidCallback onPlay;
+  final ValueChanged<GfxQuality> onQuality;
   final List<CityCard> cities;
   final String cityId;
   final ValueChanged<String> onCity;
@@ -103,11 +106,18 @@ class MapsTitleCard extends StatelessWidget {
                             top: BorderSide(color: Ui.borderSubtle),
                           ),
                         ),
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: ControlsStrip(
-                            items: ControlsStrip.itemsFor(size.width),
-                          ),
+                        child: Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          runSpacing: 10,
+                          spacing: 20,
+                          children: [
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: ControlsStrip(items: ControlsStrip.itemsFor(size.width)),
+                            ),
+                            FittedBox(fit: BoxFit.scaleDown, child: _GraphicsPicker(onPick: onQuality)),
+                          ],
                         ),
                       ),
                     ],
@@ -123,6 +133,48 @@ class MapsTitleCard extends StatelessWidget {
           top: compact ? 16 : null,
           child: const OsmAttributionBadge(),
         ),
+      ],
+    );
+  }
+}
+
+/// Graphics level: Auto adapts to the device and its frame rate.
+class _GraphicsPicker extends StatelessWidget {
+  const _GraphicsPicker({required this.onPick});
+  final ValueChanged<GfxQuality> onPick;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text('Graphics', style: Ui.ui(12, weight: FontWeight.w500, color: Ui.textSecondary, height: 1)),
+        const SizedBox(width: 8),
+        for (final q in GfxQuality.values)
+          Semantics(
+            button: true,
+            selected: q == GfxQuality.current,
+            label: 'Graphics ${q.label}',
+            child: MouseRegion(
+              cursor: SystemMouseCursors.click,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => onPick(q),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
+                  decoration: BoxDecoration(
+                    color: q == GfxQuality.current ? const Color(0x26FFFFFF) : null,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(q.label,
+                      style: Ui.ui(12,
+                          weight: FontWeight.w600,
+                          color: q == GfxQuality.current ? Ui.textPrimary : Ui.textSecondary,
+                          height: 1)),
+                ),
+              ),
+            ),
+          ),
       ],
     );
   }

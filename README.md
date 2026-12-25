@@ -26,6 +26,22 @@ Pick a city on the title map (or open one directly with `?city=rome` on the web)
 
 ![Tokyo, São Paulo, New York, London, Berlin and Rome in the game](docs/compare/cities_in_game.png)
 
+## Graphics
+
+Every city has its own sky, light and haze, and the whole look is drawn by the shaders in `assets/shaders/`:
+
+| Shader | What it draws |
+| --- | --- |
+| `wet_road` | Tarmac and decks: puddles mirror the city, damp stretches smear its lights, rain rings the water |
+| `facade` | Building fronts: rooms with depth behind the windows, shops under neon signs, light trims, media walls |
+| `city_sky` | Dusk or night sky with drifting clouds, stars and moon |
+| `water`, `foliage`, `model` | Rivers, tree crowns, and the landmarks and carriages |
+| `hero`, `gem`, `light_cone`, `light_pool` | The runner, sparks and street lamps |
+
+The title card has a **Graphics** setting. *High* mirrors the road at half resolution and adds moon shadows, *Medium* uses a smaller mirror and no shadows, *Low* drops the mirror, bloom and room interiors. *Auto* starts at High (Medium on phones) and steps down if the game cannot hold 40 frames per second. On the web, `?gfx=low` presets it.
+
+The shaders compile during the normal build through `hook/build.dart`; there is nothing extra to run. `lib/game/looks.dart` holds each city's colours.
+
 Each city is a small Python file plus an OpenStreetMap extract in `tools/levelkit/cities/`; see `tools/levelkit/README.md` to change one or add your own.
 
 ## Obstacles
@@ -71,7 +87,7 @@ python3 -I tools/shinjuku_extension/build_level.py
 ## Requirements
 
 - **Flutter 3.47 (stable) or newer** ([Flutter Scene installation guide](https://fscene.dev/getting-started/installation/)).
-- No external `.glb` models or build hooks are required — all 3D geometry (Pegman, Shibuya skyscrapers, glowing billboards, scramble crosswalk, Tokyo vehicles, Yamanote rails, and Shibuya Stream) is procedurally constructed with `flutter_scene`'s built-in `CuboidGeometry`, `SphereGeometry`, `PhysicallyBasedMaterial` (HDR `emissiveFactor` + AgX tone mapping + Bloom), and `UnlitMaterial`.
+- The first build takes about a minute longer while the shaders in `assets/shaders/` compile.
 
 ## Quick Start
 
@@ -104,6 +120,7 @@ flutter run -d ios --enable-flutter-gpu
 
 ```text
 assets/
+├── shaders/                  # The game's own shaders (.fmat)
 ├── data/shibuya_level.json   # Level data exported from the web demo's bundle:
 │                             # OSM route spline, 167 buildings w/ heights, roads,
 │                             # rails, rings, barriers, taxis, signs, Google tower
@@ -116,6 +133,9 @@ lib/
 │   ├── route_spline.dart             # Route sampling + three.js → Flutter Scene (Z-mirror) helpers
 │   ├── hero_sim.dart                 # Port of the demo's sky drop, parkour physics, scoring, autopilot
 │   ├── world_builder.dart            # Extruded OSM city, viaduct, rails, props, Google tower
+│   ├── looks.dart                    # Sky, light and colours of each city; loads the shaders
+│   ├── quality.dart                  # Graphics levels and the automatic step-down
+│   ├── street_lamps.dart             # Lamps with visible beams along the route
 │   ├── world_textures.dart           # Procedural window/brick/storefront/ground/glyph textures
 │   ├── mesh_buf.dart                 # Mesh batching + polygon triangulation
 │   ├── pegman_builder.dart           # Jointed procedural Pegman

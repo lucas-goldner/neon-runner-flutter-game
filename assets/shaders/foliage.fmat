@@ -1,0 +1,53 @@
+// Tree crowns: clumps of leaves with ragged edges, lit by the street below.
+material {
+  name: "Foliage",
+  shading_model: lit,
+  blending: opaque,
+  culling: none,
+  parameters: [
+    { type: vec3, name: leaf, default: [0.03, 0.12, 0.05] },
+    { type: vec3, name: under, default: [1, 0.7, 0.4] },
+    { type: vec3, name: rim, default: [0.2, 0.3, 0.6] },
+  ],
+}
+
+fragment {
+  highp float Hash3(highp vec3 p) {
+    p = fract(p * 0.1031);
+    p += dot(p, p.zyx + 31.32);
+    return fract((p.x + p.y) * p.z);
+  }
+
+  highp float Noise3(highp vec3 p) {
+    highp vec3 i = floor(p);
+    highp vec3 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    float a = mix(mix(Hash3(i), Hash3(i + vec3(1, 0, 0)), f.x), mix(Hash3(i + vec3(0, 1, 0)), Hash3(i + vec3(1, 1, 0)), f.x), f.y);
+    float b = mix(mix(Hash3(i + vec3(0, 0, 1)), Hash3(i + vec3(1, 0, 1)), f.x), mix(Hash3(i + vec3(0, 1, 1)), Hash3(i + vec3(1, 1, 1)), f.x), f.y);
+    return mix(a, b, f.z);
+  }
+
+  void Surface(inout MaterialInputs material) {
+    highp vec3 wp = GetWorldPosition();
+    vec3 n = GetWorldNormal();
+    vec3 v = GetViewDirection();
+    float ndv = abs(dot(n, v));
+    float big = Noise3(wp * 1.5);
+    float leaf = Noise3(wp * 6.5);
+    float fine = Noise3(wp * 15.0);
+    // eat into the outline so the crown is not a ball
+    if (ndv < 0.62 * (0.35 + leaf * 0.9) * (0.5 + big * 0.7)) discard;
+    vec3 bump = vec3(Noise3(wp * 6.5 + 7.0), leaf, Noise3(wp * 6.5 + 19.0)) - 0.5;
+    n = normalize(n + bump * 1.5);
+    float depth = smoothstep(0.15, 0.8, leaf * 0.6 + big * 0.4);
+    vec3 c = material_params.leaf * (0.35 + 1.1 * depth) * (0.75 + 0.5 * fine);
+    c = mix(c, c * vec3(1.5, 1.2, 0.6), step(0.72, big) * 0.6);
+    material.base_color = vec4(c, 1.0);
+    material.normal = n;
+    material.roughness = 0.75;
+    material.specular = 0.35;
+    float below = clamp(0.35 - n.y, 0.0, 1.0);
+    material.emissive = c * material_params.under * below * 1.6
+        + c * material_params.rim * pow(1.0 - ndv, 2.0) * 1.4 + c * 0.12;
+  }
+}

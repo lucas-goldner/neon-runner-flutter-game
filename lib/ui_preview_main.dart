@@ -133,7 +133,7 @@ class _PreviewState extends State<_Preview> with SingleTickerProviderStateMixin 
               ),
             ),
           if (v == 'loading') LoadingScreen(state: s),
-          if (v == 'title') MapsTitleCard(onPlay: () {}, cities: const [], cityId: 'tokyo', onCity: (_) {}),
+          if (v == 'title') MapsTitleCard(onPlay: () {}, cities: const [], cityId: 'tokyo', onCity: (_) {}, onQuality: (_) {}),
           HudOverlay(
             state: s,
             level: widget.level,

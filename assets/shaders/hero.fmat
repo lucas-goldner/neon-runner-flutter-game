@@ -1,0 +1,35 @@
+// The runner: glossy vinyl lit from both sides by the neon street.
+material {
+  name: "Hero",
+  shading_model: lit,
+  blending: opaque,
+  culling: none,
+  parameters: [
+    { type: sampler2d, name: skin, hint: default_white },
+    { type: vec3, name: rim_a, default: [0.1, 0.6, 1] },
+    { type: vec3, name: rim_b, default: [1, 0.15, 0.5] },
+    { type: float, name: boost, default: 0 },
+  ],
+}
+
+fragment {
+  void Surface(inout MaterialInputs material) {
+    vec3 c = texture(skin, GetUV0()).rgb;
+    // deepen the yellow, which the night grade would wash out
+    vec3 body = pow(c, vec3(1.15, 1.45, 1.9)) * 0.92;
+    vec3 n = GetWorldNormal();
+    vec3 v = GetViewDirection();
+    float ndv = clamp(dot(n, v), 0.0, 1.0);
+    vec3 side = normalize(cross(vec3(0.0, 1.0, 0.0), v));
+    float s = dot(n, side);
+    float rim = pow(1.0 - ndv, 2.2);
+    vec3 glow = material_params.rim_a * smoothstep(0.05, 0.8, s) + material_params.rim_b * smoothstep(0.05, 0.8, -s);
+    float top = clamp(n.y, 0.0, 1.0);
+    material.base_color = vec4(body, 1.0);
+    material.roughness = 0.26;
+    material.specular = 1.0;
+    // shaded side stays readable against the dark street
+    material.emissive = body * (0.12 + 0.2 * top) + glow * rim * (1.7 + material_params.boost)
+        + vec3(1.0, 0.95, 0.85) * pow(rim, 3.0) * 0.5;
+  }
+}

@@ -36,15 +36,28 @@ class PrimModel {
         final base = hexColor((p['color'] as String?) ?? '#8899AA');
         final rough = _d(p['rough'], 0.62), metal = _d(p['metal'], 0.1);
         final String key;
-        if (alpha < 1) {
+        // a carriage roof: the runner's floor for long stretches
+        final roof = !moonlit && p['shape'] == 'box' && _l(p['size'])[0] > 2 && _l(p['size'])[2] > 8 &&
+            _l(p['pos'])[1] > 2.75;
+        if (leafMaterial != null && p['shape'] == 'sphere' && base.y > base.x * 1.2 && base.y > base.z * 1.2 &&
+            _d(p['glow']) < 1) {
+          key = 'leaves';
+          mats.putIfAbsent(key, () => leafMaterial!);
+          _paint = (_) => _white;
+        } else if (alpha < 1) {
           key = 'glass|${p['color']}|$alpha|$em|${p['glow']}';
           mats.putIfAbsent(key, () => _glass(p, alpha));
           _paint = (_) => _white;
-        } else if (em != null && _d(p['glow'], 1) > 0.02) {
+        } else if (roof || (em != null && _d(p['glow'], 1) > 0.02)) {
           key = 'glow';
-          mats.putIfAbsent(key, () => unlit(_white.clone()));
-          final glow = _d(p['glow'], 1), e = hexColor(em, glow);
+          mats.putIfAbsent(key, () => glowMaterial ?? unlit(_white.clone()));
+          final glow = em == null ? 0.0 : _d(p['glow'], 1), e = hexColor(em ?? '#000000', glow);
           // softly lit stone keeps its shape: faces turned away glow less
+          // what the shader should make of the part (see model.fmat)
+          final dark = base.x + base.y + base.z < 0.09;
+          final kind = !moonlit && dark && glow >= 0.3 && glow < 1
+              ? 0.5
+              : (moonlit && glow < 0.7 && base.y < base.x * 1.15 && _span(p) > 3.2 ? 0.75 : 1.0);
           final soft = ((1.6 - glow) / 1.2).clamp(0.0, 1.0) * 0.42;
           _paint = (n) {
             final k = 1 - soft * (0.5 - 0.5 * n.dot(_key));
@@ -54,7 +67,7 @@ class PrimModel {
                 e.x * k + base.x * (0.03 + 0.05 * sky + sun * 0.72),
                 e.y * k + base.y * (0.045 + 0.08 * sky + sun * 0.82),
                 e.z * k + base.z * (0.085 + 0.15 * sky + sun),
-                1);
+                roof && n.y > 0.7 ? 0.62 : kind);
           };
         } else {
           final r = rough < 0.4 ? 0.28 : (rough < 0.72 ? 0.58 : 0.85), m = metal > 0.45 ? 0.7 : 0.08;
@@ -72,6 +85,26 @@ class PrimModel {
       for (final e in bufs.entries)
         if (!e.value.isEmpty) (e.value.build(), mats[e.key]!),
     ]);
+  }
+
+  /// Shader for the glowing parts, set per city before models are built.
+  static fs.Material? glowMaterial;
+
+  /// Shader for green spheres, which are tree crowns.
+  static fs.Material? leafMaterial;
+
+  /// The second-largest side of a part: how big a face it can show.
+  static double _span(Map<String, dynamic> p) {
+    switch (p['shape']) {
+      case 'box' || 'arch' || 'gable':
+        return (_l(p['size'])..sort())[1];
+      case 'cylinder':
+        return math.min(_d(p['height'], 1), 2 * _d(p['r'], _d(p['rBottom'], 1)));
+      case 'prism':
+        return _d(p['y1']) - _d(p['y0']);
+      default:
+        return 0;
+    }
   }
 
   static final vm.Vector4 _white = vm.Vector4(1, 1, 1, 1);
@@ -134,8 +167,14 @@ class PrimModel {
     if (n.dot(cen - ref) < 0) n = -n;
     final base = b.vertexCount;
     final col = _paint(n);
+    final len = math.sqrt(n.x * n.x + n.z * n.z);
     for (final v in q) {
-      b.vertex(v, n, v.x * 0.1, v.z * 0.1 + v.y * 0.1, col);
+      // metres along the wall and up it; floors use the plan
+      if (len > 0.3) {
+        b.vertex(v, n, (v.z * n.x - v.x * n.z) / len, v.y, col);
+      } else {
+        b.vertex(v, n, v.x, v.z, col);
+      }
     }
     void tri(int i, int j, int k) {
       if ((q[j] - q[i]).cross(q[k] - q[i]).dot(n) >= 0) {

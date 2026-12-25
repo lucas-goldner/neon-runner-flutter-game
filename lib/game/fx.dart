@@ -286,7 +286,7 @@ class NeonFx {
     _trailNode.visible = intensity > 0.02;
     if (_trailNode.visible) {
       final oc = f.overcharge;
-      final width = drop ? 0.28 : 0.21 + oc * 0.14;
+      final width = drop ? 0.28 : 0.15 + oc * 0.12;
       final ca = srgbToLinear(0xFF6B1A), cb = srgbToLinear(0x38BDF8);
       final d = _trailGeo.instanceData;
       int n = 0;
@@ -301,7 +301,9 @@ class NeonFx {
         final lm = (l0 + l1) * 0.5;
         final hw = math.pow(math.max(0.0, 1 - lm), 1.35) * width;
         final along = _smoothstep(0, 0.14, lm) * (1 - _smoothstep(0.55, 1.0, lm));
-        final alpha = along * intensity.clamp(0.0, 1.0) * 0.44;
+        // fades out before it reaches the lens
+        final tc = math.sqrt(math.pow(p0.x - camX, 2) + math.pow(p0.y - camY, 2) + math.pow(p0.z - camZ, 2));
+        final alpha = along * intensity.clamp(0.0, 1.0) * 0.34 * _smoothstep(1.8, 6.5, tc);
         final mixT = (lm * 0.6 + oc * 0.55).clamp(0.0, 1.0);
         final gain = 1.30 + 0.65 * oc;
         final o = n * fs.BillboardGeometry.floatsPerInstance;
@@ -309,7 +311,7 @@ class NeonFx {
         d[o + 1] = (p0.y + p1.y) * 0.5;
         d[o + 2] = (p0.z + p1.z) * 0.5;
         d[o + 3] = hw * 2;
-        d[o + 4] = len * 1.04;
+        d[o + 4] = len;
         d[o + 5] = 0;
         d[o + 6] = _lerp(ca.x, cb.x, mixT) * gain;
         d[o + 7] = _lerp(ca.y, cb.y, mixT) * gain;
@@ -350,7 +352,7 @@ class NeonFx {
             f.groundY);
       }
     }
-    _updateSparks(dt);
+    _updateSparks(dt, camX, camY, camZ);
 
     // --- arcs
     {
@@ -478,7 +480,7 @@ class NeonFx {
     if (visible) _syncSmoke(dt, f);
   }
 
-  void _updateSparks(double dt) {
+  void _updateSparks(double dt, double camX, double camY, double camZ) {
     final d = _sparkGeo.instanceData;
     int a = 0;
     final drag = math.exp(-1.8 * dt);
@@ -507,10 +509,14 @@ class NeonFx {
       }
       final sp = math.sqrt(l.vx * l.vx + l.vy * l.vy + l.vz * l.vz);
       final heat = (1 - l.age / l.life).clamp(0.0, 1.0);
-      final len = (0.18 + sp * 0.072).clamp(0.16, 1.35);
-      final w = 0.036 * (0.75 + heat * 0.55);
-      final r = 1.0, g = _lerp(0.40, 1.0, heat), b = _lerp(0.22, 1.0, heat);
-      final gain = 1.8 + 1.4 * heat;
+      // Fine filaments; those flying past the lens fade instead of turning
+      // into slabs.
+      final cd = math.sqrt((l.x - camX) * (l.x - camX) + (l.y - camY) * (l.y - camY) + (l.z - camZ) * (l.z - camZ));
+      final near = _smoothstep(2.0, 6.5, cd);
+      final len = (0.12 + sp * 0.05).clamp(0.1, 0.8) * (0.35 + 0.65 * near);
+      final w = 0.02 * (0.7 + heat * 0.6);
+      final r = 1.0, g = _lerp(0.22, 0.78, heat * heat), b = _lerp(0.03, 0.42, heat * heat);
+      final gain = 2.6 + 3.4 * heat;
       final o = a * fs.BillboardGeometry.floatsPerInstance;
       d[o] = l.x;
       d[o + 1] = l.y;
@@ -521,7 +527,7 @@ class NeonFx {
       d[o + 6] = r * gain;
       d[o + 7] = g * gain;
       d[o + 8] = b * gain;
-      d[o + 9] = (heat * 1.15).clamp(0.0, 1.0);
+      d[o + 9] = (heat * 1.15).clamp(0.0, 1.0) * near;
       d[o + 10] = 0;
       if (sp > 1e-4) {
         d[o + 11] = l.vx / sp;

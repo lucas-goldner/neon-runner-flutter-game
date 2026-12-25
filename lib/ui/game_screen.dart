@@ -6,6 +6,7 @@ import 'package:flutter_scene/scene.dart' as fs;
 
 import '../game/game_state.dart';
 import '../game/level_data.dart';
+import '../game/quality.dart';
 import '../game/shibuya_scene_controller.dart';
 import '../game/sound_fx.dart';
 import 'city_map_view.dart';
@@ -105,15 +106,25 @@ class _NeonScrambleGameScreenState extends State<NeonScrambleGameScreen>
     }
   }
 
+  final FrameGovernor _governor = FrameGovernor();
+
   void _onTick(Duration elapsed) {
     if (_lastTick == Duration.zero) {
       _lastTick = elapsed;
       return;
     }
-    var dt = ((elapsed - _lastTick).inMicroseconds / 1e6).clamp(0.0, 0.05);
+    final real = (elapsed - _lastTick).inMicroseconds / 1e6;
+    var dt = real.clamp(0.0, 0.05);
     // `&fixdt=1`: step exactly 1/60 s per frame (like the demo's
     // `__advanceFrame`) so debug captures match 60 fps behaviour.
-    if (_q['fixdt'] == '1') dt = 1 / 60;
+    if (_q['fixdt'] == '1') {
+      dt = 1 / 60;
+    } else if (!_state.isGameplay || GfxQuality.current != GfxQuality.auto) {
+      _governor.reset();
+    } else if (_governor.add(real) && GfxQuality.autoLevel != GfxQuality.low) {
+      GfxQuality.autoLevel = GfxQuality.values[GfxQuality.autoLevel.index + 1];
+      _controller.refreshQuality();
+    }
     _lastTick = elapsed;
     _debugHooks();
     // `?sim=N` runs N simulation substeps per frame (debug fast-forward).
@@ -393,6 +404,11 @@ class _NeonScrambleGameScreenState extends State<NeonScrambleGameScreen>
                         cities: _cities,
                         cityId: _cityId,
                         onCity: _openCity,
+                        onQuality: (q) {
+                          GfxQuality.current = q;
+                          _controller.refreshQuality();
+                          setState(() {});
+                        },
                       ),
                     if (_state.isGameplay)
                       HudOverlay(

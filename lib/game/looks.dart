@@ -109,7 +109,7 @@ class CityShaders {
 
   final CityLook look;
   final ShibuyaLevel level;
-  late final fs.PreprocessedMaterial road, sidewalk, street, deck, sky, towers, mids, lows, skyline, cone, pool;
+  late final fs.PreprocessedMaterial road, sidewalk, street, deck, sky, hero, water, foliage, model, gem, towers, mids, lows, skyline, cone, pool;
 
   /// Directions towards the moon (or sun), in the scene's frame.
   late final vm.Vector3 orbDir, keyDir;
@@ -127,20 +127,22 @@ class CityShaders {
     s.keyDir = dir(0.72);
 
     Future<fs.PreprocessedMaterial> load(String name) => fs.loadFmatMaterial('assets/shaders/$name.fmat');
-    Future<fs.PreprocessedMaterial> road(String tint, double k, double wet) async {
+    Future<fs.PreprocessedMaterial> road(String name, String tint, double k, double wet) async {
       final m = await load('wet_road');
       m.parameters
         ..setVec3('tint', _rgb(tint, k))
         ..setVec3('sheen', look.fog * 0.9)
         ..setFloat('wetness', wet)
-        ..setFloat('rain', 1);
+        ..setFloat('rain', 1)
+        ..setFloat('carpet', name == 'ground' ? 1 : 0)
+        ..setVec3('lights', _rgb(look.lamp, 2.2));
       return m;
     }
 
-    s.road = await road('#2A3140', 1, look.wetness);
-    s.street = await road('#222937', 1, look.wetness * 0.9);
-    s.sidewalk = await road('#4A4F5C', 1, look.wetness * 0.45);
-    s.deck = await road('#2C3342', 1, look.wetness * 0.9);
+    s.road = await road('ground', '#2A3140', 1, look.wetness);
+    s.street = await road('street', '#222937', 1, look.wetness * 0.9);
+    s.sidewalk = await road('sidewalk', '#4A4F5C', 1, look.wetness * 0.45);
+    s.deck = await road('deck', '#2C3342', 1, look.wetness * 0.9);
 
     s.sky = await load('city_sky');
     s.sky.parameters
@@ -180,9 +182,30 @@ class CityShaders {
     s.towers = await face('tower', '#7D8CA8', 0.4);
     s.mids = await face('mid', '#8A92A4', 0.42);
     s.lows = await face('low', '#97938F', 0.42);
-    s.skyline = await face('tower', '#7D8CA8', 0.3);
+    s.skyline = await face('tower', '#7D8CA8', 0.14);
+    s.hero = await load('hero');
+    s.hero.parameters
+      ..setVec3('rim_a', look.neonRgb(0))
+      ..setVec3('rim_b', look.neonRgb(1));
+    s.water = await load('water');
+    s.water.parameters
+      ..setVec3('sky', look.fog * 1.3)
+      ..setVec3('light_a', _rgb(look.lamp, 1.6))
+      ..setVec3('light_b', look.neonRgb(0, 1.6));
+    s.gem = await load('gem');
+    s.model = await load('model');
+    s.model.parameters
+      ..setVec3('sky', look.fog * 2.2)
+      ..setVec3('street', _rgb(look.lamp));
+    s.foliage = await load('foliage');
+    s.foliage.parameters
+      ..setVec3('leaf', _rgb((level.theme['tree'] as String?) ?? '#2C5A46', 0.75))
+      ..setVec3('under', _rgb(look.lamp, 1.4))
+      ..setVec3('rim', _rgb(look.horizon, 2));
     s.cone = await load('light_cone');
+    s.cone.parameters.setFloat('strength', 0.55);
     s.pool = await load('light_pool');
+    s.pool.parameters.setFloat('strength', 0.5);
     return s;
   }
 
@@ -199,7 +222,7 @@ class CityShaders {
 
   /// Height of the mirror: the road surface the runner is on.
   void mirrorAt(double y) {
-    for (final m in [road, street, sidewalk, deck]) {
+    for (final m in [road, street, sidewalk, deck, water]) {
       m.parameters.setFloat('plane_y', y);
     }
   }

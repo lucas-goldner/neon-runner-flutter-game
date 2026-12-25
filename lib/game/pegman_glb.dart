@@ -13,7 +13,7 @@ import 'world_builder.dart' show hexColor, pbr;
 /// Lives under the reference-frame root, so positions/yaw are three.js
 /// values.
 class GlbPegman {
-  GlbPegman(GlbLibrary lib) {
+  GlbPegman(GlbLibrary lib, fs.PreprocessedMaterial shader) {
     root.add(flipPivot);
     root.add(fs.Node(name: 'PegmanPointLight')
       ..position = vm.Vector3(0, 0.22, -0.32)
@@ -38,21 +38,15 @@ class GlbPegman {
     for (final n in nodes.values) {
       _rest[n.name] = n.localTransform.clone();
     }
-    // Material tweak from the demo: roughness .39, metalness 0, emissive =
-    // base colour map at 0.36.
-    final seen = <fs.Material>{};
     GlbLibrary.forEachMaterial(scene, (name, p) {
-      if (seen.contains(p.material)) return;
-      final m = GlbLibrary.clonePbr(p.material)
-        ..roughnessFactor = 0.39
-        ..metallicFactor = 0
-        ..emissiveStrength = 1;
-      m.emissiveTexture = m.baseColorTexture;
-      m.emissiveFactor = m.baseColorTexture != null
-          ? vm.Vector4(0.36, 0.36, 0.36, 1)
-          : hexColor('#FDBF2D', 0.36);
-      seen.add(m);
-      p.material = m;
+      final m = p.material;
+      if (m is fs.PhysicallyBasedMaterial) {
+        final skin = m.baseColorTexture?.sampledTexture;
+        if (skin != null) {
+          shader.parameters.setTexture('skin', skin, sampler: m.baseColorTexture!.sampledSampler);
+        }
+      }
+      p.material = shader;
     });
     final trailMat = pbr(hexColor('#FF2A9D', 0.5, 0.45), emissive: hexColor('#FF2A9D', 2.6))
       ..alphaMode = fs.AlphaMode.blend;

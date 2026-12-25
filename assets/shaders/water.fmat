@@ -1,0 +1,79 @@
+// River and canal water: moving ripples mirror the banks; where no mirror is
+// available the lights of the city still draw long broken columns.
+material {
+  name: "Water",
+  shading_model: lit,
+  blending: opaque,
+  culling: none,
+  engine_inputs: [planar_reflection],
+  parameters: [
+    { type: vec3, name: deep, default: [0.004, 0.01, 0.02] },
+    { type: vec3, name: sky, default: [0.05, 0.08, 0.16] },
+    { type: vec3, name: light_a, default: [1, 0.7, 0.4] },
+    { type: vec3, name: light_b, default: [0.1, 0.6, 1] },
+    { type: float, name: plane_y, default: 0 },
+  ],
+}
+
+fragment {
+  highp float Hash(highp vec2 p) {
+    highp vec3 q = fract(vec3(p.xyx) * 0.1031);
+    q += dot(q, q.yzx + 33.33);
+    return fract((q.x + q.y) * q.z);
+  }
+
+  highp float Noise(highp vec2 p) {
+    highp vec2 i = floor(p);
+    highp vec2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(Hash(i), Hash(i + vec2(1.0, 0.0)), f.x),
+               mix(Hash(i + vec2(0.0, 1.0)), Hash(i + vec2(1.0, 1.0)), f.x), f.y);
+  }
+
+  highp float Waves(highp vec2 p, float t) {
+    return Noise(p * 0.45 + vec2(t * 0.5, t * 0.2)) + 0.5 * Noise(p * 1.1 - vec2(t * 0.4, -t * 0.6)) +
+           0.25 * Noise(p * 2.7 + vec2(-t * 0.9, t * 0.7));
+  }
+
+  void Surface(inout MaterialInputs material) {
+    highp vec3 wp = GetWorldPosition();
+    highp vec2 p = wp.xz;
+    float t = GetTime();
+    float dist = length(v_viewvector);
+    float calm = 1.0 / (1.0 + dist * 0.02);
+    float h = Waves(p, t);
+    vec2 slope = vec2(Waves(p + vec2(0.35, 0.0), t) - h, Waves(p + vec2(0.0, 0.35), t) - h) * calm;
+    float ndv = clamp(GetViewDirection().y, 0.0, 1.0);
+    float fresnel = 0.06 + 0.94 * pow(1.0 - ndv, 4.0);
+
+    vec3 refl = material_params.sky;
+    // columns of light run towards the viewer
+    highp vec2 v = v_viewvector.xz / max(length(v_viewvector.xz), 0.01);
+    highp float az = atan(v.y, v.x) * 46.0 + slope.x * 5.0;
+    float id = floor(az);
+    float on = Hash(vec2(id, 5.0));
+    float col = smoothstep(0.5, 0.1, abs(fract(az) - 0.5)) * step(0.5, on);
+    float broken = smoothstep(0.75, 1.15, h + 0.25 * sin(dist * 1.3 + slope.y * 30.0));
+    vec3 tone = mix(material_params.light_a, material_params.light_b, step(0.8, on));
+    refl += tone * col * broken * 0.5 * smoothstep(15.0, 70.0, dist);
+
+    highp vec4 clip = planar_reflection_info.view_projection * vec4(wp, 1.0);
+    if (planar_reflection_info.params.x > 0.5 && clip.w > 0.0) {
+      float live = 1.0 - smoothstep(0.35, 1.6, abs(wp.y - material_params.plane_y));
+      if (live > 0.0) {
+        highp vec2 uv = vec2(0.5 + 0.5 * clip.x / clip.w, 0.5 - 0.5 * clip.y / clip.w);
+        vec3 sum = vec3(0.0);
+        for (int i = 0; i < 4; i++) {
+          vec2 o = slope * vec2(0.05, 0.14) + vec2(0.0, (float(i) - 1.2) * 0.012);
+          sum += min(texture(planar_reflection, clamp(uv + o, vec2(0.002), vec2(0.998))).rgb, vec3(10.0));
+        }
+        refl = mix(refl, sum * 0.25, live);
+      }
+    }
+    material.base_color = vec4(material_params.deep, 1.0);
+    material.normal = normalize(vec3(-slope.x, 1.0, -slope.y));
+    material.roughness = 0.5;
+    material.specular = 0.3;
+    material.emissive = refl * fresnel * 0.85 + material_params.deep;
+  }
+}

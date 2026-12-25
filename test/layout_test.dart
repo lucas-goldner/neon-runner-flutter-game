@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:neon_scramble/game/game_state.dart';
 import 'package:neon_scramble/game/level_data.dart';
+import 'package:neon_scramble/game/quality.dart';
 import 'package:neon_scramble/ui/hud_overlay.dart';
 import 'package:neon_scramble/ui/maps_title_card.dart';
 
@@ -55,7 +56,8 @@ void main() {
     testWidgets('title card $tag', (t) async {
       var plays = 0;
       final picked = <String>[];
-      await _pump(t, size, MapsTitleCard(onPlay: () => plays++, cities: cards, cityId: 'Berlin', onCity: picked.add));
+      final levels = <GfxQuality>[];
+      await _pump(t, size, MapsTitleCard(onPlay: () => plays++, cities: cards, cityId: 'Berlin', onCity: picked.add, onQuality: levels.add));
       expect(t.takeException(), isNull);
       _onScreen(t, find.text('PLAY'), size);
       await t.tap(find.text('PLAY'));
@@ -63,6 +65,11 @@ void main() {
         _onScreen(t, find.text(c.name), size);
         await t.tap(find.text(c.name));
       }
+      for (final q in GfxQuality.values) {
+        _onScreen(t, find.text(q.label), size);
+        await t.tap(find.text(q.label));
+      }
+      expect(levels, GfxQuality.values);
       expect(plays, 1);
       expect(picked, ['Tokyo', 'São Paulo', 'New York', 'London', 'Rome']);
     });
