@@ -198,7 +198,7 @@ class ShibuyaSceneController {
     state.setLoading(0.86, 'Loading the $city fleet...');
     _buildTraffic();
     if (level.isTokyo) _buildTrains();
-    fx = NeonFx(world.refRoot);
+    fx = NeonFx(world.refRoot)..weather = shaders.look.weather;
     state.setLoading(0.95, 'Placing ${level.finale.name}...');
     _applyQuality();
     _markStatic(world.root);

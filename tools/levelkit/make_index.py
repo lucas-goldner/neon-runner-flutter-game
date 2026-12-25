@@ -6,7 +6,8 @@ import os
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 LV = os.path.join(ROOT, 'assets', 'data', 'levels')
-ORDER = ['tokyo', 'sao_paulo', 'new_york', 'london', 'berlin', 'rome']
+ORDER = ['tokyo', 'sao_paulo', 'new_york', 'london', 'berlin', 'rome', 'paris', 'istanbul', 'cairo',
+         'hong_kong', 'singapore', 'sydney']
 tokyo = json.load(open(os.path.join(ROOT, 'assets', 'data', 'shibuya_level.json')))
 cards = [{'id': 'tokyo', 'name': 'Tokyo', 'country': 'Japan', 'subtitle': 'Shibuya → Shinjuku → Google Tokyo',
           'blurb': 'Scramble Crossing to Shinjuku and back on the Yamanote.', 'accent': '#FF4F00',

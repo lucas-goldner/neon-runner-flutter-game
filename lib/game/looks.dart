@@ -12,6 +12,8 @@ vm.Vector3 _rgb(String hex, [double k = 1]) {
   return vm.Vector3(c.x, c.y, c.z);
 }
 
+enum Weather { rain, clear, dust, snow }
+
 /// The sky, light and colour mood of one city.
 class CityLook {
   const CityLook({
@@ -36,10 +38,48 @@ class CityLook {
     this.trim = 0.4,
     this.media = 0.1,
     this.lamp = '#FFC27A',
+    this.weather = Weather.rain,
+    this.orbHeight = 0.36,
   });
+
+  /// `meta.theme.look` of a level file. Colours are `#RRGGBB`; whatever is
+  /// left out comes from [base].
+  factory CityLook.fromJson(Map<String, dynamic> j, CityLook base) {
+    double d(String k, double fb) => (j[k] as num?)?.toDouble() ?? fb;
+    String c(String k, String fb) => (j[k] as String?) ?? fb;
+    return CityLook(
+      zenith: c('zenith', base.zenith),
+      middle: c('middle', base.middle),
+      horizon: c('horizon', base.horizon),
+      glow: c('glow', base.glow),
+      glowPower: d('glow_power', base.glowPower),
+      orb: c('orb', base.orb),
+      orbSize: d('orb_size', base.orbSize),
+      orbHeight: d('orb_height', base.orbHeight),
+      stars: d('stars', base.stars),
+      cloudLit: c('cloud_lit', base.cloudLit),
+      cloudDark: c('cloud_dark', base.cloudDark),
+      cover: d('clouds', base.cover),
+      key: c('key', base.key),
+      keyPower: d('key_power', base.keyPower),
+      ambient: [for (final v in j['ambient'] as List<dynamic>? ?? base.ambient) (v as num).toDouble()],
+      neon: [for (final v in j['neon'] as List<dynamic>? ?? base.neon) v as String],
+      wetness: d('wetness', base.wetness),
+      haze: d('haze', base.haze),
+      saturation: d('saturation', base.saturation),
+      trim: d('trim', base.trim),
+      media: d('media', base.media),
+      lamp: c('lamp', base.lamp),
+      weather: Weather.values.byName(c('weather', base.weather.name)),
+    );
+  }
 
   final String zenith, middle, horizon, glow, orb, cloudLit, cloudDark, key, lamp;
   final double glowPower, orbSize, stars, cover, keyPower, wetness, haze, saturation, trim, media;
+
+  /// Height of the moon or sun above the horizon, in radians.
+  final double orbHeight;
+  final Weather weather;
 
   /// Multiplies the neon-street environment light.
   final List<double> ambient;
@@ -83,16 +123,21 @@ class CityLook {
     orb: '#FFB866', orbSize: 0.065, stars: 0.25, cloudLit: '#F2906E', cloudDark: '#3A2A5C', cover: 0.5,
     key: '#FFC898', keyPower: 1.6, ambient: [1.25, 1.0, 0.92],
     neon: ['#FF9A3C', '#FF5A6E', '#6FA8FF'], wetness: 0.46, trim: 0.15, media: 0, lamp: '#FFB866',
+    orbHeight: 0.2,
   );
 
-  static CityLook of(ShibuyaLevel level) => switch (level.cityId) {
-        'sao_paulo' => saoPaulo,
-        'new_york' => newYork,
-        'london' => london,
-        'berlin' => berlin,
-        'rome' => rome,
-        _ => tokyo,
-      };
+  static CityLook of(ShibuyaLevel level) {
+    final base = switch (level.cityId) {
+      'sao_paulo' => saoPaulo,
+      'new_york' => newYork,
+      'london' => london,
+      'berlin' => berlin,
+      'rome' => rome,
+      _ => tokyo,
+    };
+    final own = level.theme['look'] as Map<String, dynamic>?;
+    return own == null ? base : CityLook.fromJson(own, base);
+  }
 
   vm.Vector3 get fog {
     final h = _rgb(horizon), m = _rgb(middle);
@@ -123,7 +168,7 @@ class CityShaders {
     final yaw = math.atan2(-(b.z - a.z), b.x - a.x) - 0.42;
     vm.Vector3 dir(double el) =>
         vm.Vector3(math.cos(yaw) * math.cos(el), math.sin(el), math.sin(yaw) * math.cos(el));
-    s.orbDir = dir(level.cityId == 'rome' ? 0.2 : 0.36);
+    s.orbDir = dir(look.orbHeight);
     s.keyDir = dir(0.72);
 
     Future<fs.PreprocessedMaterial> load(String name) => fs.loadFmatMaterial('assets/shaders/$name.fmat');
@@ -133,7 +178,7 @@ class CityShaders {
         ..setVec3('tint', _rgb(tint, k))
         ..setVec3('sheen', look.fog * 0.9)
         ..setFloat('wetness', wet)
-        ..setFloat('rain', 1)
+        ..setFloat('rain', look.weather == Weather.rain ? 1 : 0)
         ..setFloat('carpet', name == 'ground' ? 1 : 0)
         ..setVec3('lights', _rgb(look.lamp, 2.2));
       return m;

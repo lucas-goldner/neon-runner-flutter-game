@@ -17,7 +17,7 @@ sky onto the first leg and runs ~30 m/s along a three-lane track (lanes 3.6 m
 apart, corridor +-6.8 m), dodging, jumping, sliding, grinding rails and
 running along carriage roofs, until a finale at a landmark. World frame:
 x = east, y = up, z = SOUTH, metres, origin = `origin`.
-Obstacles, collectibles, lamps, neon signs, buildings, side streets, parks,
+Obstacles (fixed and moving), collectibles, lamps, neon signs, buildings, side streets, parks,
 water, minimap and HUD names are generated. You design the route, landmarks,
 vehicles, look and names.
 
@@ -35,7 +35,7 @@ CITY = dict(
     bbox=(south, west, north, east), # OSM extract, keep it <= ~3.5 x 3.5 km
     accent='#RRGGBB', palette=[six '#RRGGBB'],
     legs=[...], finale=dict(...), landmarks=[...],
-    vehicles=[...], carriage=dict(...), signs=[...], road_signs=[...], theme=dict(...),
+    vehicles=[...], carriage=dict(...), roller=dict(...), swinger=dict(...), signs=[...], road_signs=[...], theme=dict(...),
     # optional: max_buildings=2000, skyline_min=75 (m), seed=7, skip_buildings=[osm ids],
     # clear_circles=[((lat, lon), radius_m)], extra_queries=[overpass ql],
     # tree_clear=[((lat, lon), radius_m)]: open lawns without trees (landmark
@@ -125,6 +125,19 @@ ground at the centre, front = +z, w <= 2.6. Cars ~ [1.9,1.5,4.6]; buses up to
 `height` (3.0-3.4), body width 2.6-3.0, length 12-15, origin on the ground at
 the centre, front = +z. Local rolling stock: tram, metro car, bus, ...
 
+### roller and swinger: the city's own moving hazards
+
+* `roller`: something round and local that rolls down a lane towards the hero.
+  `dict(name='FOOTBALL', radius=1.15, parts=[...])`, radius 1.0-1.3. It turns
+  around its x axis: a ball, or a wheel / drum / barrel lying along x (width
+  <= 3.0).
+* `swinger`: something heavy and local that swings across the track on a chain:
+  a bell, a lantern, a disco ball. Same format, radius 1.0-1.6; the chain is
+  added by the game and is fixed at the top centre (0, radius, 0).
+* Both: origin = the CENTRE of the thing, `name` = short capitals shown when
+  the hero dodges it (<= 16 characters), 5-60 parts, strong readable colours
+  with some `emissive` so it stands out at night from 80 m.
+
 ### signs, theme
 
 * `signs`: 10-16 short neon texts (<= 14 characters, Latin letters incl.
@@ -137,3 +150,31 @@ the centre, front = +z. Local rolling stock: tram, metro car, bus, ...
   terracotta, `#A9B8CC` steel), `window` tints the lit windows. `facade_style`
   per height class (`low` < 26 m, `mid` < 58 m, `tower`): `classic` = masonry
   with separate tall windows, shutters and cornices, `modern` = window bands.
+  `look` is the sky, light and weather, see below.
+
+### theme.look: sky, light and weather
+
+The sky is a gradient with clouds, stars and a moon or low sun; the wet road
+mirrors it, so these colours set the whole mood. Give every city its own hour
+and weather. All keys are optional:
+
+| key | meaning |
+| --- | --- |
+| `zenith`, `middle`, `horizon` | sky gradient from top to bottom |
+| `glow`, `glow_power` 0-1.5 | afterglow at the horizon ahead |
+| `orb`, `orb_size` 0.01-0.1, `orb_height` 0.08-0.9 (radians) | moon or sun |
+| `stars` 0-1, `clouds` 0-1, `cloud_lit`, `cloud_dark` | |
+| `key`, `key_power` 0.4-2, `ambient` [r,g,b] around 1 | main light, fill light |
+| `neon` [3 colours] | building trims, shop signs, rim light on the hero |
+| `lamp` | street lamps and the lights of the far city |
+| `trim` 0-1, `media` 0-1 | how many buildings get neon outlines / video walls |
+| `wetness` 0-1 | 0 dry stone, 0.5 damp, 0.9 deep mirror puddles |
+| `haze` 0-2, `saturation` 0.8-1.2 | |
+| `weather` | `rain`, `clear`, `dust` (blowing sand), `snow` |
+
+New York, for example: `zenith='#050C2A', middle='#143A80', horizon='#C4703E',
+glow='#FF9A3C', glow_power=0.75, orb='#FFEFD2', orb_size=0.055, stars=1,
+cloud_lit='#4C5F9C', cloud_dark='#0A1536', clouds=0.34, key='#C4D6FF',
+key_power=1.25, neon=['#2F8BFF','#FF3B3B','#FFB52E'], wetness=0.62, trim=0.5,
+media=0.3, lamp='#FFC27A', weather='rain'`. Keep the sky dark enough
+(night, blue hour or the last minutes of sunset) for the neon to glow.

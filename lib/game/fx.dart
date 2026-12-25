@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter_scene/scene.dart' as fs;
 import 'package:vector_math/vector_math.dart' as vm;
 
+import 'looks.dart' show Weather;
 import 'osm_city.dart' show mulberry32;
 
 /// Port of the demo's dynamic FX group (`_buildDynamicFX` /
@@ -68,7 +69,8 @@ class NeonFx {
   late final fs.UnlitMaterial _ringMat;
   double _mapsWaveTime = -1, _finaleShockTime = -1;
 
-  // ---- rain
+  // ---- rain, snow or dust
+  Weather weather = Weather.rain;
   late final fs.BillboardGeometry _rainGeo;
   late final fs.Node _rainNode;
   final Float32List _rainSeeds = Float32List(kRain * 4);
@@ -444,22 +446,30 @@ class NeonFx {
 
     // --- rain (_updateRain): wraps over 28 m around the camera
     {
-      final alpha = 0.04 + 0.19 * f.mapsMorph.clamp(0.0, 1.0);
-      final col = srgbToLinear(0x9EC5FE);
+      final morph = f.mapsMorph.clamp(0.0, 1.0);
       final d = _rainGeo.instanceData;
-      const lx = -0.12, ly = -1.15, lz = -0.08;
+      // direction of a streak (its length included), how fast it falls against
+      // rain, how wide it is and how far the wind carries it
+      final (rgb, alpha, lx, ly, lz, fall, wide, drift) = switch (weather) {
+        Weather.snow => (0xE6F0FF, 0.75 * morph, -0.02, -0.07, -0.01, 0.1, 7.0, 1.6),
+        Weather.dust => (0xFFD9A0, 0.34 * morph, -0.16, -0.02, -0.06, 0.03, 4.0, 7.0),
+        _ => (0x9EC5FE, 0.04 + 0.19 * morph, -0.12, -1.15, -0.08, 1.0, 1.4, 0.0),
+      };
+      final col = srgbToLinear(rgb);
       final len = math.sqrt(lx * lx + ly * ly + lz * lz);
       for (int e = 0; e < kRain; e++) {
         final a = _rainSeeds[e * 4], o0 = _rainSeeds[e * 4 + 1], s0 = _rainSeeds[e * 4 + 2], c0 = _rainSeeds[e * 4 + 3];
-        final l = ((o0 - f.time * c0) % 28 + 28) % 28;
-        final px = camX + a, py = math.max(0.2, camY - 10 + l), pz = camZ + s0;
-        final dist = math.sqrt(a * a + (py - camY) * (py - camY) + s0 * s0);
+        final l = ((o0 - f.time * c0 * fall) % 28 + 28) % 28;
+        final ax = drift == 0 ? a : ((a + 31 - f.time * drift * (c0 / 29) - camX) % 62 + 62) % 62 - 31;
+        final az = drift == 0 ? s0 : ((s0 + 31 + math.sin(f.time * 0.6 + o0) * 1.2 - camZ) % 62 + 62) % 62 - 31;
+        final px = camX + ax, py = math.max(0.2, camY - 10 + l), pz = camZ + az;
+        final dist = math.sqrt(ax * ax + (py - camY) * (py - camY) + az * az);
         final o = e * fs.BillboardGeometry.floatsPerInstance;
         d[o] = px + lx * 0.5;
         d[o + 1] = py + ly * 0.5;
         d[o + 2] = pz + lz * 0.5;
         // three.js lines are always one device pixel wide.
-        d[o + 3] = math.max(0.012, dist * f.pixelSize * 1.4);
+        d[o + 3] = math.max(0.012, dist * f.pixelSize * wide * (drift == 0 ? 1 : math.min(1.0, 9 / math.max(1.0, dist))));
         d[o + 4] = len;
         d[o + 5] = 0;
         d[o + 6] = col.x;
@@ -472,7 +482,7 @@ class NeonFx {
         d[o + 13] = lz / len;
       }
       _rainGeo.commit(kRain);
-      _rainNode.visible = f.rainVisible;
+      _rainNode.visible = f.rainVisible && weather != Weather.clear;
     }
 
     // --- drift smoke

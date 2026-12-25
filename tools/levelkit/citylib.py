@@ -995,6 +995,7 @@ def build(city, city_dir):
             'source': 'OpenStreetMap via Overpass API (ODbL)', 'worldBounds': wb, 'mapLabels': labels,
             'finale': finale, 'theme': theme, 'landmarks': lms, 'water': water, 'treeClear': tree_clear,
             'vehicles': city.get('vehicles', []), 'carriage': city.get('carriage'),
+            'roller': city.get('roller'), 'swinger': city.get('swinger'),
         },
         'attribution': 'Map data © OpenStreetMap contributors, ODbL',
     }
@@ -1031,6 +1032,11 @@ def build(city, city_dir):
     if need - set(city):
         errors.append(f'missing keys {sorted(need - set(city))}')
 
+    check_look(theme.get('look', {}), errors)
+    for key, lo, hi in (('roller', 1.0, 1.3), ('swinger', 1.0, 1.6)):
+        if city.get(key):
+            check_ball(key, city[key], lo, hi, errors)
+
     dst = os.path.join(ROOT, 'assets', 'data', 'levels', city['id'] + '.json')
     os.makedirs(os.path.dirname(dst), exist_ok=True)
     json.dump(lvl, open(dst, 'w'), ensure_ascii=False, separators=(',', ':'))
@@ -1039,6 +1045,9 @@ def build(city, city_dir):
         draw_faces(expand(l['parts']), os.path.join(prev, f'landmark_{l["id"]}.png'), label=l['name'])
     for v in city.get('vehicles', []) + ([city['carriage']] if city.get('carriage') else []):
         draw_faces(expand(v['parts']), os.path.join(prev, f'vehicle_{v["type"]}.png'), (600, 420), 40, 22, v['type'])
+    for key in ('roller', 'swinger'):
+        if city.get(key):
+            draw_faces(expand(city[key]['parts']), os.path.join(prev, f'{key}.png'), (420, 420), 40, 22, city[key]['name'])
     print(f'{city["name"]}: {length:.0f} m, {len(buildings)} buildings, {len(water)} water, {len(parks)} parks, '
           f'{len(lms)} landmarks ({nf} faces), {nb} signs, {os.path.getsize(dst) / 1e6:.2f} MB')
     print('  legs: ' + '; '.join(f'{l["name"]} {a:.0f}-{b:.0f}' for (a, b), l in names))
@@ -1049,6 +1058,42 @@ def build(city, city_dir):
         print('  ERROR ' + e)
     print('  OK' if not errors else f'  {len(errors)} error(s)')
     return not errors
+
+
+LOOK_KEYS = {
+    'zenith': str, 'middle': str, 'horizon': str, 'glow': str, 'orb': str, 'cloud_lit': str, 'cloud_dark': str,
+    'key': str, 'lamp': str, 'glow_power': (0, 1.5), 'orb_size': (0.01, 0.1), 'orb_height': (0.08, 0.9),
+    'stars': (0, 1), 'clouds': (0, 1), 'key_power': (0.4, 2), 'wetness': (0, 1), 'haze': (0, 2),
+    'saturation': (0.8, 1.2), 'trim': (0, 1), 'media': (0, 1), 'ambient': list, 'neon': list,
+    'weather': ('rain', 'clear', 'dust', 'snow'),
+}
+
+
+def check_look(look, errors):
+    hexa = lambda v: isinstance(v, str) and len(v) == 7 and v[0] == '#'
+    for k, v in look.items():
+        rule = LOOK_KEYS.get(k)
+        if rule is None:
+            errors.append(f'theme.look: unknown key {k!r}')
+        elif rule is str and not hexa(v):
+            errors.append(f'theme.look.{k}: want #RRGGBB, got {v!r}')
+        elif rule is list and (len(v) != 3 or (k == 'neon' and not all(map(hexa, v)))):
+            errors.append(f'theme.look.{k}: want three values')
+        elif k == 'weather' and v not in rule:
+            errors.append(f'theme.look.weather: one of {rule}')
+        elif isinstance(rule, tuple) and k != 'weather' and not rule[0] <= v <= rule[1]:
+            errors.append(f'theme.look.{k}: {v} is outside {rule}')
+
+
+def check_ball(key, d, lo, hi, errors):
+    if not {'name', 'radius', 'parts'} <= set(d):
+        return errors.append(f'{key}: needs name, radius and parts')
+    if not lo <= d['radius'] <= hi:
+        errors.append(f'{key}.radius {d["radius"]} is outside {lo}-{hi}')
+    pts = np.array([p for f in expand(d['parts']) for p in f[1]], float)
+    far = np.abs(pts).max(axis=0)
+    if max(far[1], far[2]) > d['radius'] * 1.25 or far[0] > 1.6:
+        errors.append(f'{key}: parts reach {far.round(2).tolist()}; keep them round the origin, inside the radius')
 
 
 def run(city, file):
