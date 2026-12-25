@@ -96,6 +96,10 @@ class HazardProps {
   static vm.Vector3 _at(RouteSample o, double lat, double y, [double fwd = 0]) =>
       _v(o.x + o.rx * lat + o.tx * fwd, o.y + y, o.z + o.rz * lat + o.tz * fwd);
 
+  /// 1 in front of the runner, sinking to 0 behind: the camera follows right
+  /// through the spot.
+  static double _clear(MoverRt m) => (1 - (-m.ahead - 1.2) / 2.6).clamp(0.0, 1.0);
+
   static vm.Matrix4 _slot(RouteSample o, double lat, double y, [double yaw = 0]) =>
       GlbLibrary.slot(o.x + o.rx * lat, o.y + y, o.z + o.rz * lat, o.yaw + yaw);
 
@@ -246,7 +250,7 @@ class HazardProps {
     _part(m, n, (t, dt) {
       n.localTransform = _slot(o, 0, m.beamY);
       final up = m.beamY > (MoverRt.beamLow + MoverRt.beamHigh) / 2;
-      final live = !m.hit || (m.hitTime < 0.5 && (m.hitTime * 24).floor().isEven);
+      final live = _clear(m) > 0.5 && (!m.hit || (m.hitTime < 0.5 && (m.hitTime * 24).floor().isEven));
       jump.visible = live && !up;
       slide.visible = live && up;
     });
@@ -327,7 +331,7 @@ class HazardProps {
       _part(m, crate, (t, dt) {
         final gone = m.hit && m.hitLane == m.lanes[i];
         final sway = m.falling[i] < 0 ? math.sin(t * 2.1 + i) * 0.14 : 0.0;
-        crate.localTransform = _slot(o, lat + sway, gone ? -30 : m.crateY(i) + sway.abs());
+        crate.localTransform = _slot(o, lat + sway, gone ? -30 : m.crateY(i) + sway.abs() - 1.4 * (1 - _clear(m)));
       });
       final drone = fs.Node(name: 'HazardDrone')
         ..add(fs.Node(mesh: fs.Mesh(_droneBody, _dark)))
@@ -451,7 +455,7 @@ class HazardProps {
         ..add(fs.Node(mesh: fs.Mesh(_pillar, _dark)))
         ..add(fs.Node(mesh: fs.Mesh(_pillarGlow, _amberGlow)));
       _part(m, n, (t, dt) {
-        final h = math.max(0.03, m.pistonY(l));
+        final h = math.max(0.03, m.pistonY(l) * _clear(m));
         n.localTransform = _slot(o, lat, 0.02)..scaleByDouble(1, h, 1, 1);
       });
       final shut = fs.Node(mesh: fs.Mesh(_collar, _redGlow)), open = fs.Node(mesh: fs.Mesh(_collar, _greenGlow));
