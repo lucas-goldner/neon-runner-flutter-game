@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:flutter_scene/scene.dart' as fs;
 import 'package:vector_math/vector_math.dart' as vm;
@@ -213,6 +214,66 @@ class ShibuyaWorld {
       level.isTokyo && x > 218 && x < 268 && z > 186 && z < 265;
 
 
+  /// The ground without its open water, as rectangles. Water lies only a hand
+  /// above the ground: seen from a high deck the two could not be told apart
+  /// in the depth buffer, so the ground makes room for it.
+  List<List<double>> _dryLand(double x0, double z0, double x1, double z1) {
+    const cell = 12.0;
+    final nx = ((x1 - x0) / cell).ceil(), nz = ((z1 - z0) / cell).ceil();
+    final w = nx + 1;
+    final wet = Uint8List(w * (nz + 1));
+    void fill(int row, double a, double b) {
+      final i1 = math.min(nx, ((b + 0.02 - x0) / cell).floor());
+      for (int i = math.max(0, ((a - 0.02 - x0) / cell).ceil()); i <= i1; i++) {
+        wet[row * w + i] = 1;
+      }
+    }
+
+    for (final poly in level.water) {
+      final p = ShibuyaLevel.pts(poly);
+      if (p.length < 3) continue;
+      final lo = p.map((q) => q.z).reduce(math.min), hi = p.map((q) => q.z).reduce(math.max);
+      for (int r = math.max(0, ((lo - z0) / cell).ceil()); r <= nz && z0 + r * cell <= hi; r++) {
+        final z = z0 + r * cell;
+        final cuts = <double>[
+          for (int i = 0, j = p.length - 1; i < p.length; j = i++)
+            if ((p[i].z > z) != (p[j].z > z)) p[i].x + (p[j].x - p[i].x) * (z - p[i].z) / (p[j].z - p[i].z),
+        ]..sort();
+        for (int i = 0; i + 1 < cuts.length; i += 2) {
+          fill(r, cuts[i], cuts[i + 1]);
+        }
+      }
+    }
+    for (final far in level.meta['waterFar'] as List<dynamic>? ?? const []) {
+      final e = [for (final v in far as List<dynamic>) (v as num).toDouble()];
+      for (int r = math.max(0, ((e[1] - z0) / cell).ceil()); r <= nz && z0 + r * cell <= e[3]; r++) {
+        fill(r, e[0], e[2]);
+      }
+    }
+    // rows of dry cells, joined while the rows below look the same
+    final out = <List<double>>[];
+    var open = <(int, int), int>{};
+    for (int r = 0; r <= nz; r++) {
+      final next = <(int, int), int>{};
+      for (int i = 0; r < nz && i < nx;) {
+        bool under(int k) =>
+            wet[r * w + k] + wet[r * w + k + 1] + wet[(r + 1) * w + k] + wet[(r + 1) * w + k + 1] == 4;
+        if (under(i)) {
+          i++;
+          continue;
+        }
+        final a = i;
+        while (i < nx && !under(i)) {
+          i++;
+        }
+        next[(a, i)] = open.remove((a, i)) ?? r;
+      }
+      open.forEach((k, from) => out.add([x0 + k.$1 * cell, z0 + from * cell, x0 + k.$2 * cell, z0 + r * cell]));
+      open = next;
+    }
+    return out;
+  }
+
   void _ground() {
     final up = vm.Vector3(0, 1, 0);
     // ShibuyaMirrorWetAsphalt: 1180 m dark slate tarmac (#111C2D).
@@ -230,9 +291,17 @@ class ShibuyaWorld {
       gz0 = math.min(gz0, (bb['minZ'] as num).toDouble() - 900);
       if (!level.isTokyo) gz1 = math.max(gz1, (bb['maxZ'] as num).toDouble() + 900);
     }
-    asphalt.quad(w3(gx0, 0, gz0), w3(gx1, 0, gz0), w3(gx1, 0, gz1),
-        w3(gx0, 0, gz1), up,
-        u0: (gx0 + 590) / 72, v0: (gz0 + 590) / 72, u1: (gx1 + 590) / 72, v1: (gz1 + 590) / 72);
+    void slab(double x0, double z0, double x1, double z1, double y) =>
+        asphalt.quad(w3(x0, y, z0), w3(x1, y, z0), w3(x1, y, z1), w3(x0, y, z1), up,
+            u0: (x0 + 590) / 72, v0: (z0 + 590) / 72, u1: (x1 + 590) / 72, v1: (z1 + 590) / 72);
+    if (level.isTokyo || level.water.isEmpty) {
+      slab(gx0, gz0, gx1, gz1, 0);
+    } else {
+      for (final r in _dryLand(gx0, gz0, gx1, gz1)) {
+        slab(r[0], r[1], r[2], r[3], 0);
+      }
+      slab(gx0, gz0, gx1, gz1, -0.6); // a bed under the water and the seams
+    }
     _mirrorWorld.add(fs.Node(name: 'ShibuyaMirrorWetAsphalt', mesh: fs.Mesh(asphalt.build(), shaders.road)));
 
     // DarkModeGoogleMapsGround overlay; fades out during the sky drop.

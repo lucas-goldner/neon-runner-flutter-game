@@ -29,7 +29,7 @@ OSM = citylib.fetch(DIR, 'osm', r.QUERY)
 THEME = dict(
     deck='bridge', facade=dict(tower='#8E7CC0', mid='#86B8A4', low='#E8D0A4'), facade_style=dict(low='classic', mid='modern', tower='modern'),
     window='#FFC878', tree='#26744A', sign_spacing=9, ped_rails=False, far_city=.8,
-    look=dict(zenith='#130A3C', middle='#5C1E74', horizon='#A83A48', glow='#FF8A2A', glow_power=.7, orb='#FFA45A', orb_size=.044, orb_height=.18, stars=.3, clouds=.66, cloud_lit='#D8527A', cloud_dark='#2A1048',
+    look=dict(water='#5A46B4', zenith='#130A3C', middle='#5C1E74', horizon='#A83A48', glow='#FF8A2A', glow_power=.7, orb='#FFA45A', orb_size=.044, orb_height=.18, stars=.3, clouds=.66, cloud_lit='#D8527A', cloud_dark='#2A1048',
               key='#FFCFB4', key_power=1.15, ambient=[1.16, .96, 1.06], neon=[GOLD, PINK, JADE], lamp='#FFC070', trim=.3, media=.05, wetness=.6, haze=.5, saturation=1.1,
               weather='embers', fall_color='#FFA63C', ground='#2C2433', street='#26202E', pavement='#57484C', roof='#5A2E28'))
 
