@@ -7,6 +7,7 @@ import 'glb_library.dart';
 import 'level_data.dart';
 import 'looks.dart';
 import 'mesh_buf.dart';
+import 'prim_model.dart';
 import 'neon_arch.dart';
 import 'osm_city.dart';
 import 'route_spline.dart';
@@ -952,7 +953,13 @@ class ShibuyaWorld {
       final hs = [for (final b in level.buildings) (b['height'] as num).toDouble()]..sort();
       if (hs.isNotEmpty) tall = ((hs[(hs.length * 0.985).floor()] - 12) / 75).clamp(0.12, 1.0);
       r0 = math.sqrt(math.pow(d('maxX') - ox, 2) + math.pow(d('maxZ') - oz, 2)) + 40;
+      final far = (level.theme['far_city'] as num?)?.toDouble() ?? 1;
+      if (far <= 0) return;
+      tall *= far;
     }
+    final keepOff = [
+      for (final c in level.meta['farClear'] as List<dynamic>? ?? const []) [for (final v in c as List<dynamic>) (v as num).toDouble()],
+    ];
     // No towers in a river, nor where it runs on past the edge of the map.
     final rivers = [for (final w in level.water) ShibuyaLevel.pts(w)];
     bool inRiver(double x, double z) {
@@ -978,6 +985,7 @@ class ShibuyaWorld {
       // the ring out of the route corridor (the RNG sequence is unchanged).
       if ((!level.isTokyo || cz < -250) && _routeDistXZ(cx, cz) < 140) continue;
       if (inRiver(cx, cz)) continue;
+      if (keepOff.any((c) => math.pow(cx - c[0], 2) + math.pow(cz - c[1], 2) < math.pow(c[2] + 25, 2))) continue;
       // box rotated by -t about Y (three.js rotateY(-t))
       final ca = math.cos(-t), sa = math.sin(-t);
       XZ c(double lx, double lz) => XZ(cx + lx * ca + lz * sa, cz - lx * sa + lz * ca);
@@ -991,6 +999,19 @@ class ShibuyaWorld {
 
   // ---------------------------------------------------------- barriers
   void _barriers() {
+    final own = level.meta['hurdle'] as Map<String, dynamic>?;
+    if (own != null) {
+      double n(dynamic v) => (v as num).toDouble();
+      final slots = [
+        for (final b in level.route['streetBarriers'] as List<dynamic>)
+          vm.Matrix4.compose(
+              vm.Vector3(n(b['pos'][0]), n(b['groundY']), n(b['pos'][2])),
+              vm.Quaternion.axisAngle(vm.Vector3(0, 1, 0), n(b['yaw'])),
+              vm.Vector3(1, 1, 1)),
+      ];
+      refRoot.add(PrimModel(own['parts'] as List<dynamic>, prop: true).instanced(slots, 'CityHurdles'));
+      return;
+    }
     // _buildRouteHazards: Jersey-barrier profile (#202B3D), yellow-black
     // hazard stripe panels on both slopes (Tg texture, emissive #F59E0B
     // x.52), orange warning beacon cap (#FF5A1A, emissive x2.2), feet.

@@ -65,7 +65,9 @@ fragment {
     // tarmac: aggregate up close, wear and patches further out
     float grit = mix(0.5, Noise(p * 34.0) * 0.6 + Noise(p * 71.0) * 0.4, near);
     float wear = Noise(p * 0.9 + 31.0) * 0.5 + Noise(p * 3.1) * 0.5;
-    vec3 albedo = material_params.tint * (0.62 + 0.5 * wear) * (0.55 + 0.9 * grit);
+    // snow and pale sand lie smoother than tarmac
+    float pale = smoothstep(0.16, 0.5, dot(material_params.tint, vec3(0.333)));
+    vec3 albedo = material_params.tint * mix((0.62 + 0.5 * wear) * (0.55 + 0.9 * grit), 0.8 + 0.2 * wear + 0.12 * grit, pale);
     albedo *= mix(1.0, 0.45, puddle * mid);
 
     highp vec2 slope = vec2(0.0);
@@ -111,7 +113,8 @@ fragment {
     material.roughness = mix(0.92, 0.6, puddle);
     material.metallic = 0.0;
     material.specular = 0.12;
-    vec3 glow = refl * gloss;
+    // dry stone barely shines
+    vec3 glow = refl * gloss * mix(0.3, 1.0, smoothstep(0.0, 0.4, w));
     if (material_params.carpet > 0.5 && dist > 90.0) {
       // far off, the open ground is the rest of the city: street lights in
       // loose rows and darker blocks between them

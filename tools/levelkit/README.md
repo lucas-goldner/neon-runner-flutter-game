@@ -9,6 +9,7 @@ python3 tools/levelkit/cities/<id>/city.py
 ```
 
 It prints a report ending in `OK`, or `ERROR` lines that must be fixed.
+Python needs `numpy`, `pillow` and `shapely`.
 
 ## The game
 
@@ -38,6 +39,10 @@ CITY = dict(
     vehicles=[...], carriage=dict(...), roller=dict(...), swinger=dict(...), signs=[...], road_signs=[...], theme=dict(...),
     # optional: max_buildings=2000, skyline_min=75 (m), seed=7, skip_buildings=[osm ids],
     # clear_circles=[((lat, lon), radius_m)], extra_queries=[overpass ql],
+    # street_walls=True: houses that stand in the track's corridor are cut back
+    #   to it instead of dropped, so narrow streets keep their fronts
+    #   (street_half=10.2 m from the centre line). Use it in every new city.
+    # hurdle=dict(name, parts): the city's own low barrier, see below
     # tree_clear=[((lat, lon), radius_m)]: open lawns without trees (landmark
     #   footprints and the sight lines to them are kept clear automatically),
     # default_height=lambda tags, area, u, x, z: metres   (u = stable random 0..1)
@@ -64,7 +69,7 @@ if __name__ == '__main__':
   `gauntlet`, `yard` (parked carriages), `traffic`, `trains`, `slide`, `rail`,
   `combo` (wall run + transfer). Defaults suit most legs.
 * Mix street and elevated legs, use 4-8 legs, and give them real names.
-* Buildings within 9.5 m of the track are dropped automatically.
+* Buildings within 9.5 m of the track are dropped, or cut back with `street_walls`.
 * Limits: turn radius >= 18 m, slope <= 17 %, no self-overlap (crossing over
   needs >= 6.5 m of height difference), corners up to ~90 degrees.
 
@@ -107,6 +112,12 @@ Part keys: `shape`, `color` (night-time base colour), optional `emissive` +
 | `arch` | `pos` (base centre), `size` [w,h,d], `opening` [w,h], `yaw`: wall with a round-headed opening through z |
 | `beam` | `from`, `to`, `thick`: bar / cable between two points |
 | `torus` | `pos`, `r`, `tube`, `axis` 'x'/'y'/'z' (axis the ring turns around) |
+| `lathe` | `pos` (base centre), `profile` [[r, y], ...] from bottom to top, `seg`, `stretch` [x,z]: onion domes, stupas, bell towers, vases, rounded peaks |
+| `loft` | `rings` [[[x,y,z], ...], ...] (all with the same number of points, in the same order), `caps`: a skin over cross-sections: twisted towers, hulls, sails, mountains |
+
+Any part can be tilted with `rot=[rx, ry, rz]` (degrees; around z, then x, then
+y) about `pivot` or its `pos`. `smooth=True` on `sphere` and `lathe` rounds the
+shading off.
 
 Any part can add `repeat=dict(n=5, step=[dx,dy,dz])` or
 `around=dict(n=24, r=30, rz=20, center=[x,z], **{'from': 0, 'to': 360})`
@@ -121,7 +132,10 @@ Good to know:
 * Obstacles keep 12 m clear of `along` landmarks shorter than 90 m.
 * Street lamps, crossing cars, swinging weights and falling crates avoid
   landmarks on their own.
-* OSM coastlines are not turned into water: add a polygon for the sea.
+* Seas (OSM coastlines), lakes and canals become water, islands and piers stay
+  dry, and the sea runs on past the edge of the map. Check them on `map.png`.
+  Where the track crosses water at street level it gets a causeway with
+  parapets.
 * Park trees keep off landmarks and one sight line to each. Add `tree_clear`
   circles where the view from the finish must stay open.
 
@@ -156,6 +170,15 @@ swinging or rolling thing, a laser gate, a drone drop, a trench, a row of
 pistons or a crossing car (`route.movers`). The lane the sparks run in stays
 the way through. Cars only cross where both sides of the street are open.
 
+### hurdle: the city's own low barrier
+
+`hurdle=dict(name='FRUIT CART', parts=[...])` replaces the concrete barrier the
+hero jumps over (55-90 of them per level): crates, a boat bollard, a flower
+trough, a market stall. Origin on the ground at the centre, 2.4-3.0 m wide
+(x), 0.85-1.2 m high, at most 1.3 m deep, front = +z towards the hero.
+Runners must see at once that it is solid: a bold silhouette with a bright
+emissive edge along the top. 8-40 parts.
+
 ### signs, theme
 
 * `signs`: 10-16 short neon texts (<= 14 characters, Latin letters incl.
@@ -168,7 +191,10 @@ the way through. Cars only cross where both sides of the street are open.
   terracotta, `#A9B8CC` steel), `window` tints the lit windows. `facade_style`
   per height class (`low` < 26 m, `mid` < 58 m, `tower`): `classic` = masonry
   with separate tall windows, shutters and cornices, `modern` = window bands.
-  `look` is the sky, light and weather, see below.
+  `look` is the sky, light and weather, see below. `far_city` scales the ring of
+  made-up towers on the horizon (1 = like the mapped city, 0 = none: islands,
+  deserts, small towns); `far_clear=[((lat, lon), radius_m)]` in `CITY` keeps
+  parts of it empty (landmarks and the sea always are).
 
 ### theme.look: sky, light and weather
 
@@ -188,7 +214,10 @@ and weather. All keys are optional:
 | `trim` 0-1, `media` 0-1 | how many buildings get neon outlines / video walls |
 | `wetness` 0-1 | 0 dry stone, 0.5 damp, 0.9 deep mirror puddles |
 | `haze` 0-2, `saturation` 0.8-1.2 | |
-| `weather` | `rain`, `clear`, `dust` (blowing sand), `snow` |
+| `weather` | `rain`, `clear`, `dust` (blowing sand), `snow`, `confetti` (bright paper), `petals` (pink blossom), `embers` (rising sparks) |
+| `fall_color` | colour of the flakes, petals, dust or embers, e.g. orange marigold petals |
+| `aurora` 0-1.5, `aurora_low`, `aurora_high` | northern lights: strength, colour of the hem and of the top |
+| `ground`, `street`, `pavement`, `roof` | base colours of the open ground, tarmac, pavements and flat roofs (defaults `#2A3140`, `#222937`, `#4A4F5C`, `#232C3E`): snow, sand, clay |
 
 New York, for example: `zenith='#050C2A', middle='#143A80', horizon='#C4703E',
 glow='#FF9A3C', glow_power=0.75, orb='#FFEFD2', orb_size=0.055, stars=1,

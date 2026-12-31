@@ -79,8 +79,9 @@ class PrimModel {
           _paint = (_) => base;
         }
         final buf = bufs.putIfAbsent(key, () => MeshBuf()..useColors = true);
+        final turn = _turn(p);
         for (final m in _copies(p)) {
-          _tessellate(p, buf, at * m);
+          _tessellate(p, buf, turn == null ? at * m : at * m * turn);
         }
       }
     }
@@ -128,6 +129,17 @@ class PrimModel {
     return m..alphaMode = fs.AlphaMode.blend;
   }
 
+  /// `rot` in degrees: around z, then x, then y, about `pivot` or `pos`.
+  static vm.Matrix4? _turn(Map<String, dynamic> p) {
+    if (p['rot'] == null) return null;
+    final r = _l(p['rot']), o = _l(p['pivot'] ?? p['pos'] ?? const [0, 0, 0]);
+    return vm.Matrix4.translationValues(o[0], o[1], o[2]) *
+        vm.Matrix4.rotationY(r[1] * vm.degrees2Radians) *
+        vm.Matrix4.rotationX(r[0] * vm.degrees2Radians) *
+        vm.Matrix4.rotationZ(r[2] * vm.degrees2Radians) *
+        vm.Matrix4.translationValues(-o[0], -o[1], -o[2]) as vm.Matrix4;
+  }
+
   static List<vm.Matrix4> _copies(Map<String, dynamic> p) {
     final rp = p['repeat'] as Map<String, dynamic>?, ar = p['around'] as Map<String, dynamic>?;
     if (ar != null) {
@@ -157,7 +169,11 @@ class PrimModel {
   }
 
   /// Adds a planar polygon, wound and lit to face away from [inside].
-  static void _face(MeshBuf b, vm.Matrix4 m, List<vm.Vector3> poly, vm.Vector3 inside, {bool concaveXZ = false}) {
+  ///
+  /// With [smooth] normals (one per corner, in the part's frame) the light
+  /// rolls over the edges instead of breaking at them.
+  static void _face(MeshBuf b, vm.Matrix4 m, List<vm.Vector3> poly, vm.Vector3 inside,
+      {bool concaveXZ = false, List<vm.Vector3>? smooth}) {
     final q = [for (final v in poly) m.transform3(v.clone())];
     final ref = m.transform3(inside.clone());
     vm.Vector3 n = vm.Vector3.zero();
@@ -171,12 +187,19 @@ class PrimModel {
     final base = b.vertexCount;
     final col = _paint(n);
     final len = math.sqrt(n.x * n.x + n.z * n.z);
-    for (final v in q) {
+    for (int i = 0; i < q.length; i++) {
+      final v = q[i];
+      var vn = n;
+      var vc = col;
+      if (smooth != null) {
+        vn = m.rotate3(smooth[i].clone())..normalize();
+        vc = _paint(vn);
+      }
       // metres along the wall and up it; floors use the plan
       if (len > 0.3) {
-        b.vertex(v, n, (v.z * n.x - v.x * n.z) / len, v.y, col);
+        b.vertex(v, vn, (v.z * n.x - v.x * n.z) / len, v.y, vc);
       } else {
-        b.vertex(v, n, v.x, v.z, col);
+        b.vertex(v, vn, v.x, v.z, vc);
       }
     }
     void tri(int i, int j, int k) {
@@ -244,11 +267,81 @@ class PrimModel {
           return v(c[0] + r[0] * math.cos(e) * math.cos(t), c[1] + r[1] * math.sin(e),
               c[2] + r[2] * math.cos(e) * math.sin(t));
         }
-        final cen = v(c[0], c[1], c[2]);
+        final cen = v(c[0], c[1], c[2]), soft = p['smooth'] == true;
+        vm.Vector3 out(vm.Vector3 a) =>
+            v((a.x - c[0]) / (r[0] * r[0]), (a.y - c[1]) / (r[1] * r[1]), (a.z - c[2]) / (r[2] * r[2]));
         for (int j = 0; j < k; j++) {
           for (int i = 0; i < n; i++) {
-            _face(b, m, [q(j, i), q(j, i + 1), q(j + 1, i + 1), q(j + 1, i)], cen);
+            final f = [q(j, i), q(j, i + 1), q(j + 1, i + 1), q(j + 1, i)];
+            _face(b, m, f, cen, smooth: soft ? [for (final a in f) out(a)] : null);
           }
+        }
+      case 'lathe':
+        final c = _l(p['pos']), st = p['stretch'] == null ? const [1.0, 1.0] : _l(p['stretch']);
+        final n = _d(p['seg'], 16).toInt(), soft = p['smooth'] == true;
+        final prof = [for (final e in p['profile'] as List<dynamic>) _l(e)];
+        vm.Vector3 q(int j, int i) {
+          final a = 2 * math.pi * (i + 0.5) / n;
+          return v(c[0] + math.cos(a) * prof[j][0] * st[0], c[1] + prof[j][1], c[2] + math.sin(a) * prof[j][0] * st[1]);
+        }
+        // outward slope of the profile between two of its points
+        (double, double) slope(int j) {
+          final dr = prof[j + 1][0] - prof[j][0], dy = prof[j + 1][1] - prof[j][1];
+          final l = math.sqrt(dr * dr + dy * dy) + 1e-9;
+          return (dy / l, -dr / l);
+        }
+        vm.Vector3 round(int j, int i) {
+          final a = 2 * math.pi * (i + 0.5) / n;
+          final (r0, y0) = slope(math.max(0, j - 1));
+          final (r1, y1) = slope(math.min(prof.length - 2, j));
+          return v(math.cos(a) * (r0 + r1), y0 + y1 + 1e-6, math.sin(a) * (r0 + r1));
+        }
+        for (int j = 0; j + 1 < prof.length; j++) {
+          final (ro, yo) = slope(j);
+          for (int i = 0; i < n; i++) {
+            final a = 2 * math.pi * (i + 1) / n;
+            final f = [q(j, i), q(j, i + 1), q(j + 1, i + 1), q(j + 1, i)];
+            final mid = (f[0] + f[1] + f[2] + f[3]) * 0.25;
+            _face(b, m, f, mid - v(math.cos(a) * ro, yo, math.sin(a) * ro),
+                smooth: soft ? [round(j, i), round(j, i + 1), round(j + 1, i + 1), round(j + 1, i)] : null);
+          }
+        }
+        final top = prof.length - 1;
+        if (prof[top][0] > 0.01) _face(b, m, [for (int i = 0; i < n; i++) q(top, i)], v(c[0], c[1] + prof[top][1] - 1, c[2]));
+      case 'loft':
+        final rings = [
+          for (final r in p['rings'] as List<dynamic>)
+            [for (final e in r as List<dynamic>) () { final a = _l(e); return v(a[0], a[1], a[2]); }()],
+        ];
+        final n = rings.first.length;
+        final faces = [
+          for (int j = 0; j + 1 < rings.length; j++)
+            for (int i = 0; i < n; i++)
+              [rings[j][i], rings[j][(i + 1) % n], rings[j + 1][(i + 1) % n], rings[j + 1][i]],
+        ];
+        final caps = p['caps'] == false ? const <List<vm.Vector3>>[] : [rings.first.reversed.toList(), rings.last];
+        // the winding tells inside from outside, whatever the shape
+        var volume = 0.0;
+        for (final f in faces.followedBy(caps)) {
+          for (int i = 1; i + 1 < f.length; i++) {
+            volume += (f[0] - rings.first.first).dot((f[i] - rings.first.first).cross(f[i + 1] - rings.first.first));
+          }
+        }
+        final sg = volume < 0 ? -1.0 : 1.0;
+        vm.Vector3 behind(List<vm.Vector3> f) {
+          var k = vm.Vector3.zero();
+          for (int i = 1; i + 1 < f.length; i++) {
+            k += (f[i] - f[0]).cross(f[i + 1] - f[0]);
+          }
+          final mid = f.fold(vm.Vector3.zero(), (vm.Vector3 a, e) => a + e) / f.length.toDouble();
+          return k.length2 < 1e-14 ? mid - v(0, 1, 0) : mid - k.normalized() * sg;
+        }
+        for (final f in faces) {
+          _face(b, m, f, behind(f));
+        }
+        for (final f in caps) {
+          final flat = f.every((e) => (e.y - f.first.y).abs() < 1e-6);
+          _face(b, m, f, behind(f), concaveXZ: flat);
         }
       case 'prism':
         final pts = [for (final e in p['points'] as List<dynamic>) _l(e)];

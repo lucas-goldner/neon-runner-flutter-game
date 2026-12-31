@@ -19,6 +19,9 @@ material {
     { type: vec3, name: cloud_dark, default: [0.02, 0.03, 0.08] },
     { type: float, name: cloud_cover, default: 0.5 },
     { type: float, name: time, default: 0 },
+    { type: float, name: aurora, default: 0 },
+    { type: vec3, name: aurora_low, default: [0.1, 1, 0.5] },
+    { type: vec3, name: aurora_high, default: [0.4, 0.15, 1] },
   ],
 }
 
@@ -46,6 +49,24 @@ fragment {
       a *= 0.5;
     }
     return v;
+  }
+
+  // Northern lights: curtains hanging over a slowly winding line, seen as a
+  // stack of slices, green at the hem and violet where they fade out.
+  vec3 Aurora(highp vec3 d) {
+    vec3 sum = vec3(0.0);
+    highp float t = material_params.time;
+    for (int i = 0; i < 14; i++) {
+      float h = float(i) / 13.0;
+      highp vec2 p = d.xz / (d.y + 0.1) * (0.75 + 0.55 * h);
+      highp float bend = Noise(p * 0.55 + vec2(t * 0.016, 3.0)) * 2.4 + Noise(p * 1.5 - vec2(t * 0.03, 0.0)) * 0.5;
+      float line = abs(fract(p.y * 0.42 + p.x * 0.13 + bend * 0.42) - 0.5) * 2.0;
+      float curtain = smoothstep(0.8, 1.0, line);
+      highp float ray = Noise(vec2(p.x * 7.0 + bend * 3.0, t * 0.22));
+      sum += mix(material_params.aurora_low, material_params.aurora_high, smoothstep(0.15, 0.95, h)) *
+             curtain * (0.35 + 0.9 * ray) * (1.0 - h) * (0.5 + 0.5 * smoothstep(0.0, 0.12, h));
+    }
+    return sum * smoothstep(0.04, 0.24, d.y) * 0.36;
   }
 
   void Surface(inout MaterialInputs material) {
@@ -95,6 +116,7 @@ fragment {
         float star = step(0.955, h) * smoothstep(0.13, 0.0, length(o)) * tw;
         col += vec3(0.85, 0.92, 1.0) * star * 1.6 * material_params.stars * smoothstep(0.08, 0.4, up);
       }
+      if (material_params.aurora > 0.0) col += Aurora(d) * material_params.aurora;
       col += face * disc * 2.2 + material_params.orb_color * halo;
       col = mix(col, cloud, veil * 0.92);
     }

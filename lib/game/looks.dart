@@ -12,7 +12,7 @@ vm.Vector3 _rgb(String hex, [double k = 1]) {
   return vm.Vector3(c.x, c.y, c.z);
 }
 
-enum Weather { rain, clear, dust, snow }
+enum Weather { rain, clear, dust, snow, confetti, petals, embers }
 
 /// The sky, light and colour mood of one city.
 class CityLook {
@@ -40,6 +40,14 @@ class CityLook {
     this.lamp = '#FFC27A',
     this.weather = Weather.rain,
     this.orbHeight = 0.36,
+    this.fallColor,
+    this.aurora = 0,
+    this.auroraLow = '#3DFFB0',
+    this.auroraHigh = '#8A4DFF',
+    this.ground = '#2A3140',
+    this.street = '#222937',
+    this.pavement = '#4A4F5C',
+    this.roof = '#232C3E',
   });
 
   /// `meta.theme.look` of a level file. Colours are `#RRGGBB`; whatever is
@@ -70,12 +78,30 @@ class CityLook {
       trim: d('trim', base.trim),
       media: d('media', base.media),
       lamp: c('lamp', base.lamp),
+      fallColor: j['fall_color'] as String?,
+      aurora: d('aurora', base.aurora),
+      auroraLow: c('aurora_low', base.auroraLow),
+      auroraHigh: c('aurora_high', base.auroraHigh),
+      ground: c('ground', base.ground),
+      street: c('street', base.street),
+      pavement: c('pavement', base.pavement),
+      roof: c('roof', base.roof),
       weather: Weather.values.byName(c('weather', base.weather.name)),
     );
   }
 
   final String zenith, middle, horizon, glow, orb, cloudLit, cloudDark, key, lamp;
   final double glowPower, orbSize, stars, cover, keyPower, wetness, haze, saturation, trim, media;
+
+  /// Colour of whatever falls or drifts through the air, if not the usual one.
+  final String? fallColor;
+
+  /// Northern lights: strength, and the colours of their lower and upper edge.
+  final double aurora;
+  final String auroraLow, auroraHigh;
+
+  /// Open ground, tarmac, pavements and roofs (snow, sand, clay tiles).
+  final String ground, street, pavement, roof;
 
   /// Height of the moon or sun above the horizon, in radians.
   final double orbHeight;
@@ -144,6 +170,7 @@ class CityLook {
     return (h * 0.42 + m * 0.58) * 0.62;
   }
 
+  vm.Vector3? get fallRgb => fallColor == null ? null : _rgb(fallColor!);
   vm.Vector3 get keyColor => _rgb(key);
   vm.Vector3 neonRgb(int i, [double k = 1]) => _rgb(neon[i], k);
 }
@@ -184,9 +211,9 @@ class CityShaders {
       return m;
     }
 
-    s.road = await road('ground', '#2A3140', 1, look.wetness);
-    s.street = await road('street', '#222937', 1, look.wetness * 0.9);
-    s.sidewalk = await road('sidewalk', '#4A4F5C', 1, look.wetness * 0.45);
+    s.road = await road('ground', look.ground, 1, look.wetness);
+    s.street = await road('street', look.street, 1, look.wetness * 0.9);
+    s.sidewalk = await road('sidewalk', look.pavement, 1, look.wetness * 0.45);
     s.deck = await road('deck', '#2C3342', 1, look.wetness * 0.9);
 
     s.sky = await load('city_sky');
@@ -202,7 +229,10 @@ class CityShaders {
       ..setFloat('stars', look.stars)
       ..setVec3('cloud_lit', _rgb(look.cloudLit))
       ..setVec3('cloud_dark', _rgb(look.cloudDark))
-      ..setFloat('cloud_cover', look.cover);
+      ..setFloat('cloud_cover', look.cover)
+      ..setFloat('aurora', look.aurora)
+      ..setVec3('aurora_low', _rgb(look.auroraLow))
+      ..setVec3('aurora_high', _rgb(look.auroraHigh));
 
     final fac = level.theme['facade'] as Map<String, dynamic>? ?? const {};
     final style = level.theme['facade_style'] as Map<String, dynamic>? ?? const {};

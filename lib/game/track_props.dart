@@ -268,6 +268,13 @@ class TrackProps {
           ..tri(base + t[i], base + t[i + 2], base + t[i + 1]);
       }
     }
+    // the sea runs on past the edge of the map
+    for (final f in level.meta['waterFar'] as List<dynamic>? ?? const []) {
+      final e = [for (final v in f as List<dynamic>) (v as num).toDouble()];
+      b.quad(vm.Vector3(e[0], 0.12, e[1]), vm.Vector3(e[2], 0.12, e[1]), vm.Vector3(e[2], 0.12, e[3]),
+          vm.Vector3(e[0], 0.12, e[3]), up,
+          u0: e[0] / 9, v0: e[1] / 9, u1: e[2] / 9, v1: e[3] / 9);
+    }
     if (!b.isEmpty) {
       world.mirrorRef.add(fs.Node(name: 'CityWater', mesh: fs.Mesh(b.build(), world.shaders.water)));
     }

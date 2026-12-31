@@ -207,11 +207,12 @@ class OsmCity {
       // ignore: avoid_print
       print('BOUNDS ${bounds.map((b) => b.map((v) => v.toStringAsFixed(1)).join(',')).join(';')}');
     }
-    add(roofs, pbr(hexColor('#232C3E'), emissive: hexColor('#0C1220'), roughness: 0.92), 'OsmPlainRoofs');
+    final roof = world.shaders.look.roof;
+    add(roofs, pbr(hexColor(roof), emissive: hexColor('#0C1220'), roughness: 0.92), 'OsmPlainRoofs');
     add(towers, world.shaders.towers, 'OsmSkyscrapers230m');
     add(mids, world.shaders.mids, 'OsmCommercialMidrise');
     add(lows, world.shaders.lows, 'OsmShibuyaBlocks');
-    add(crowns, pbr(hexColor('#243045'), roughness: 0.72, metallic: 0.3, emissive: hexColor('#0C1220')),
+    add(crowns, pbr(hexColor(roof == '#232C3E' ? '#243045' : roof), roughness: 0.72, metallic: 0.3, emissive: hexColor('#0C1220')),
         'OsmRooftopCrowns');
     if (beacons.isNotEmpty) {
       final im = fs.InstancedMesh(

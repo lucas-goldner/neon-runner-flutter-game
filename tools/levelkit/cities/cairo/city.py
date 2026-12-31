@@ -622,9 +622,7 @@ def _route_then_dress(city, osm, proj):
     s_bab = fr.near(1192, -54)[0]
     s_ground = next(w['s'] for w in wps if w['s'] > rng[3][0] + 60 and w['y'] < .05)
 
-    # ---- canals (OSM centre lines) become water; the far-city ring would put
-    # office blocks round the pyramids, so the desert edge is declared water
-    # too: hidden under the sand and cancelled on the map by its mirror image
+    # ---- canals (OSM centre lines) become water; no far city in the desert
     add = []
     for e in osm:
         if e['id'] in CANALS and e['type'] == 'way':
@@ -633,8 +631,7 @@ def _route_then_dress(city, osm, proj):
                 add.append(way(len(add), ribbon(q, 9.0), natural='water', name='Tereet El-Mansureya'))
     xs, zs = [w['x'] + fr.o[0] for w in wps], [w['z'] + fr.o[1] for w in wps]
     x0, z0, z1 = min(xs) - 425, min(zs) - 425, max(zs) + 425
-    rim = [(x0, z0), (300, z0), (300, z0 + 45), (x0 + 45, z0 + 45), (x0 + 45, z1 - 45), (300, z1 - 45), (300, z1), (x0, z1), (x0, z0)]
-    add += [way(50, rim, natural='water'), way(51, rim[::-1], natural='water')]
+    city['far_clear'] = [(S(x0 - 400, (z0 + z1) / 2), math.hypot(700 - x0, (z1 - z0) / 2))]
     osm += add
 
     blocks, front = infill(osm, fr, s_bab)

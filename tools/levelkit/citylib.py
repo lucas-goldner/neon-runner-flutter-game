@@ -19,6 +19,7 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(ROOT, 'tools', 'shinjuku_extension'))
 import build_level as bl  # noqa: E402  (geometry / graph helpers)
+import geo  # noqa: E402
 import obstacles as ob  # noqa: E402
 import walls as wall_fix  # noqa: E402
 
@@ -89,7 +90,8 @@ def standard_query(bbox):
   way["natural"~"^(water|wood)$"]({b});
   relation["natural"="water"]({b});
   way["waterway"="riverbank"]({b});
-  way["man_made"="bridge"]({b});
+  way["man_made"~"^(bridge|pier|breakwater)$"]({b});
+  way["natural"="coastline"]({b});
   node["railway"="station"]({b});
 );
 out geom;'''
@@ -432,8 +434,36 @@ def part_faces(p):
             a, b, c = (R + r * math.cos(f)) * math.cos(t), (R + r * math.cos(f)) * math.sin(t), r * math.sin(f)
             return {'z': (x + a, y + b, z + c), 'x': (x + c, y + b, z + a), 'y': (x + a, y + c, z + b)}[ax]
         F = [[q(i, j), q(i + 1, j), q(i + 1, j + 1), q(i, j + 1)] for i in range(n) for j in range(m)]
+    elif sh == 'lathe':  # a profile [[r, y], ...] turned around the y axis
+        x, y, z = p['pos']
+        n = int(p.get('seg', 16))
+        sx, sz = p.get('stretch', [1, 1])
+        a = [2 * math.pi * (i + 0.5) / n for i in range(n)]
+        R = [[(x + math.cos(t) * r * sx, y + h, z + math.sin(t) * r * sz) for t in a] for r, h in p['profile']]
+        F = [[A[i], A[(i + 1) % n], B[(i + 1) % n], B[i]] for A, B in zip(R, R[1:]) for i in range(n)]
+        if p['profile'][-1][0] > 0.01:
+            F.append(R[-1])
+    elif sh == 'loft':  # skin over rings of 3D points, all with the same count
+        R = [[tuple(map(float, v)) for v in q] for q in p['rings']]
+        n = len(R[0])
+        if any(len(q) != n for q in R):
+            raise SystemExit('loft: every ring needs the same number of points')
+        F = [[A[i], A[(i + 1) % n], B[(i + 1) % n], B[i]] for A, B in zip(R, R[1:]) for i in range(n)]
+        if p.get('caps', True):
+            F += [R[0], R[-1]]
     else:
         raise SystemExit(f'unknown part shape {sh!r}')
+    if p.get('rot'):  # degrees around z, then x, then y, about `pivot` or `pos`
+        rx, ry, rz = (math.radians(v) for v in p['rot'])
+        ox, oy, oz = p.get('pivot') or p.get('pos') or (0, 0, 0)
+
+        def turn(v):
+            x, y, z = v[0] - ox, v[1] - oy, v[2] - oz
+            x, y = x * math.cos(rz) - y * math.sin(rz), x * math.sin(rz) + y * math.cos(rz)
+            y, z = y * math.cos(rx) - z * math.sin(rx), y * math.sin(rx) + z * math.cos(rx)
+            x, z = x * math.cos(ry) + z * math.sin(ry), -x * math.sin(ry) + z * math.cos(ry)
+            return x + ox, y + oy, z + oz
+        F = [[turn(v) for v in q] for q in F]
     return F
 
 
@@ -586,6 +616,13 @@ def draw_map(lvl, path, W=1100):
     im.save(path)
 
 
+def _reaches(fp, track, r):
+    """Whether a footprint comes within [r] of the track (generous near its corners)."""
+    p = np.array(fp, float)
+    lo, hi = p.min(0) - r, p.max(0) + r
+    return bool(((track > lo) & (track < hi)).all(1).any())
+
+
 # --------------------------------------------------------------------- build
 def build(city, city_dir):
     proj = Proj(*city['origin'])
@@ -695,12 +732,15 @@ def build(city, city_dir):
     cands, tall = [], []
     track = np.array([[q[1][0], q[1][2]] for q in samples[::2]])  # every 4 m
     skyline_min = city.get('skyline_min', 75)
+    lane = geo.corridor(track, city.get('street_half', 10.2)) if city.get('street_walls') else None
     for e in osm:
         t = e.get('tags', {})
         if 'building' not in t or t['building'] in ('no', 'roof', 'bridge') or e['id'] in skip:
             continue
-        for ring in rings_of(e):
-            pts = [proj.g(p) for p in ring]
+        fps = [[proj.g(p) for p in ring] for ring in rings_of(e)]
+        if lane:  # narrow streets keep their fronts, moved back to the edge of the track
+            fps = [q for p in fps for q in (geo.cut_back(p, lane) if _reaches(p, track, 14) else [p])]
+        for k, pts in enumerate(fps):
             cx, cz = sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts)
             if ((track - (cx, cz)) ** 2).sum(1).min() > 810000:
                 continue
@@ -712,7 +752,7 @@ def build(city, city_dir):
             P = np.array(pts + pts[:1])
             seg = np.diff(P, axis=0)
             nseg = np.maximum(1, (np.hypot(seg[:, 0], seg[:, 1]) / 4).astype(int))
-            Q = np.concatenate([P[i] + seg[i] * (np.arange(k) / k)[:, None] for i, k in enumerate(nseg)])
+            Q = np.concatenate([P[i] + seg[i] * (np.arange(m) / m)[:, None] for i, m in enumerate(nseg)])
             dmin = float(np.sqrt(((Q[:, None, :] - track[None, :, :]) ** 2).sum(2).min()))
             is_tall = h >= skyline_min
             if dmin < CLEAR or (dmin > 125 and not is_tall):
@@ -724,7 +764,7 @@ def build(city, city_dir):
             fp = simplify([(r1(x), r1(z)) for x, z in pts], 0.6)
             if len(fp) < 4:
                 continue
-            b = {'way_id': float(e['id']), 'footprint': [list(p) for p in fp], 'center': [r1(cx), r1(cz)],
+            b = {'way_id': float(e['id']) + 0.01 * k, 'footprint': [list(p) for p in fp], 'center': [r1(cx), r1(cz)],
                  'area': r1(area), 'height': r1(h),
                  'archStyle': 'modern_glass_tower' if h >= 58 else ('commercial_midrise' if h >= 24 else 'urban_block'),
                  'isHeroSkyscraper': h >= 150, 'signAccent': pal[int(e['id']) % len(pal)], 'facingYaw': 0.0}
@@ -935,17 +975,9 @@ def build(city, city_dir):
            'tertiary': 'local', 'unclassified': 'local', 'residential': 'local', 'pedestrian': 'pedestrian',
            'living_street': 'pedestrian'}
     width = {'motorway': 15, 'trunk': 15, 'primary': 13.5, 'secondary': 11, 'tertiary': 9}
-    stations, parks, water, seen_water = [], [], [], []
-
-    def add_water(q):
-        """All wound the same way, and none twice: two copies would cancel out on the maps."""
-        x, z = np.array(q, float).T
-        area = float(np.dot(x, np.roll(z, -1)) - np.dot(z, np.roll(x, -1))) / 2
-        key = (x.min(), x.max(), z.min(), z.max())
-        if any(np.abs(np.subtract(key, k)).max() < 3 and abs(abs(area) - a) < 0.03 * a for k, a in seen_water):
-            return
-        seen_water.append((key, abs(area)))
-        water.append(q if area > 0 else q[::-1])
+    stations, parks = [], []
+    wet = geo.water(osm, proj, rings_of, bnd)
+    water, water_far = geo.tiles(wet), geo.beyond(wet, bnd)
     for e in osm:
         t = e.get('tags', {})
         if e['type'] == 'node':
@@ -958,12 +990,6 @@ def build(city, city_dir):
                 if len(pts) > 2 and abs(area2(pts)) / 2 > 1500:
                     parks.append({'name': t.get('name:en') or t.get('name') or 'park',
                                   'points': [[r1(x), r1(z)] for x, z in simplify(pts, 1.5)]})
-            continue
-        if t.get('natural') == 'water' or t.get('waterway') == 'riverbank':
-            for ring in rings_of(e):
-                pts = clip_rect([proj.g(p) for p in ring], *bnd)
-                if len(pts) > 2 and abs(area2(pts)) / 2 > 400:
-                    add_water([[r1(x), r1(z)] for x, z in simplify(pts, 2.0)])
             continue
         if e['type'] != 'way':
             continue
@@ -1018,6 +1044,13 @@ def build(city, city_dir):
             w = SP[max(0, int(i[0]) - 50)]
             tree_clear.append([r1(c[0]), r1(c[1]), r1(w[0]), r1(w[2]), r1(min(rad, 40) + 12)])
 
+    # the made-up towers on the horizon keep off landmarks
+    far_clear = [[*map(r1, proj.ll(*c)), float(r)] for c, r in city.get('far_clear', [])]
+    for l in lms:
+        v = np.array([q for _, f in lm_faces[l['id']] for q in f])
+        lo, hi = v[:, [0, 2]].min(0), v[:, [0, 2]].max(0)
+        far_clear.append([r1((lo[0] + hi[0]) / 2), r1((lo[1] + hi[1]) / 2), r1(np.hypot(*(hi - lo)) / 2 + 25)])
+
     # ---- finale
     fin = city['finale']
     pe, he = rt.at(length)
@@ -1063,9 +1096,9 @@ def build(city, city_dir):
                      'lengthM': round(length), 'landmarks': [l['name'] for l in lms if l.get('label', True)][:5]},
             'origin': {'lat': proj.lat, 'lon': proj.lon, 'label': city['subtitle']},
             'source': 'OpenStreetMap via Overpass API (ODbL)', 'worldBounds': wb, 'mapLabels': labels,
-            'finale': finale, 'theme': theme, 'landmarks': lms, 'water': water, 'treeClear': tree_clear,
+            'finale': finale, 'theme': theme, 'landmarks': lms, 'water': water, 'waterFar': water_far, 'farClear': far_clear, 'treeClear': tree_clear,
             'vehicles': city.get('vehicles', []), 'carriage': city.get('carriage'),
-            'roller': city.get('roller'), 'swinger': city.get('swinger'),
+            'roller': city.get('roller'), 'swinger': city.get('swinger'), 'hurdle': city.get('hurdle'),
         },
         'attribution': 'Map data © OpenStreetMap contributors, ODbL',
     }
@@ -1106,6 +1139,8 @@ def build(city, city_dir):
     for key, lo, hi in (('roller', 1.0, 1.3), ('swinger', 1.0, 1.6)):
         if city.get(key):
             check_ball(key, city[key], lo, hi, errors)
+    if city.get('hurdle'):
+        check_hurdle(city['hurdle'], errors)
 
     dst = os.path.join(ROOT, 'assets', 'data', 'levels', city['id'] + '.json')
     os.makedirs(os.path.dirname(dst), exist_ok=True)
@@ -1115,7 +1150,7 @@ def build(city, city_dir):
         draw_faces(expand(l['parts']), os.path.join(prev, f'landmark_{l["id"]}.png'), label=l['name'])
     for v in city.get('vehicles', []) + ([city['carriage']] if city.get('carriage') else []):
         draw_faces(expand(v['parts']), os.path.join(prev, f'vehicle_{v["type"]}.png'), (600, 420), 40, 22, v['type'])
-    for key in ('roller', 'swinger'):
+    for key in ('roller', 'swinger', 'hurdle'):
         if city.get(key):
             draw_faces(expand(city[key]['parts']), os.path.join(prev, f'{key}.png'), (420, 420), 40, 22, city[key]['name'])
     print(f'{city["name"]}: {length:.0f} m, {len(buildings)} buildings, {len(water)} water, {len(parks)} parks, '
@@ -1135,7 +1170,8 @@ LOOK_KEYS = {
     'key': str, 'lamp': str, 'glow_power': (0, 1.5), 'orb_size': (0.01, 0.1), 'orb_height': (0.08, 0.9),
     'stars': (0, 1), 'clouds': (0, 1), 'key_power': (0.4, 2), 'wetness': (0, 1), 'haze': (0, 2),
     'saturation': (0.8, 1.2), 'trim': (0, 1), 'media': (0, 1), 'ambient': list, 'neon': list,
-    'weather': ('rain', 'clear', 'dust', 'snow'),
+    'weather': ('rain', 'clear', 'dust', 'snow', 'confetti', 'petals', 'embers'),
+    'fall_color': str, 'aurora': (0, 1.5), 'aurora_low': str, 'aurora_high': str, 'ground': str, 'street': str, 'pavement': str, 'roof': str,
 }
 
 
@@ -1164,6 +1200,21 @@ def check_ball(key, d, lo, hi, errors):
     far = np.abs(pts).max(axis=0)
     if max(far[1], far[2]) > d['radius'] * 1.25 or far[0] > 1.6:
         errors.append(f'{key}: parts reach {far.round(2).tolist()}; keep them round the origin, inside the radius')
+
+
+def check_hurdle(d, errors):
+    if not {'name', 'parts'} <= set(d):
+        return errors.append('hurdle: needs name and parts')
+    pts = np.array([p for f in expand(d['parts']) for p in f[1]], float)
+    lo, hi = pts.min(axis=0), pts.max(axis=0)
+    if lo[0] < -1.5 or hi[0] > 1.5 or hi[0] - lo[0] < 2.4:
+        errors.append(f'hurdle: {lo[0]:.2f}..{hi[0]:.2f} m wide; fill the lane, 2.4-3.0 m centred on x = 0')
+    if not 0.85 <= hi[1] <= 1.2 or lo[1] < -0.05:
+        errors.append(f'hurdle: {hi[1]:.2f} m high; the hero jumps 0.85-1.2 m')
+    if lo[2] < -0.65 or hi[2] > 0.65:
+        errors.append(f'hurdle: {hi[2] - lo[2]:.2f} m deep; keep within +-0.65 m')
+    if not any(p.get('emissive') and p.get('glow', 1) >= 0.8 for p in d['parts']):
+        errors.append('hurdle: give it a bright emissive part (glow >= 0.8) so it is seen at night')
 
 
 def run(city, file):

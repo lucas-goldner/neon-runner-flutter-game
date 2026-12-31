@@ -71,6 +71,10 @@ class NeonFx {
 
   // ---- rain, snow or dust
   Weather weather = Weather.rain;
+  vm.Vector3? fallColor;
+  static final _confetti = [
+    for (final c in const [0xFF3D7F, 0xFFD23D, 0x28D7FF, 0x3DFF8F, 0xB45CFF, 0xFF8A2E]) srgbToLinear(c),
+  ];
   late final fs.BillboardGeometry _rainGeo;
   late final fs.Node _rainNode;
   final Float32List _rainSeeds = Float32List(kRain * 4);
@@ -453,10 +457,14 @@ class NeonFx {
       final (rgb, alpha, lx, ly, lz, fall, wide, drift) = switch (weather) {
         Weather.snow => (0xE6F0FF, 0.75 * morph, -0.02, -0.07, -0.01, 0.1, 7.0, 1.6),
         Weather.dust => (0xFFD9A0, 0.34 * morph, -0.16, -0.02, -0.06, 0.03, 4.0, 7.0),
+        Weather.confetti => (0xFFFFFF, 0.95 * morph, -0.02, -0.12, -0.03, 0.09, 9.0, 1.2),
+        Weather.petals => (0xFFB7CF, 0.85 * morph, -0.08, -0.06, -0.03, 0.055, 8.0, 2.6),
+        Weather.embers => (0xFF8A2E, 0.8 * morph, 0.01, 0.07, 0.01, -0.05, 4.5, 1.4),
         _ => (0x9EC5FE, 0.04 + 0.19 * morph, -0.12, -1.15, -0.08, 1.0, 1.4, 0.0),
       };
-      final col = srgbToLinear(rgb);
+      final col = fallColor ?? srgbToLinear(rgb);
       final len = math.sqrt(lx * lx + ly * ly + lz * lz);
+      final tumble = weather == Weather.confetti || weather == Weather.petals;
       for (int e = 0; e < kRain; e++) {
         final a = _rainSeeds[e * 4], o0 = _rainSeeds[e * 4 + 1], s0 = _rainSeeds[e * 4 + 2], c0 = _rainSeeds[e * 4 + 3];
         final l = ((o0 - f.time * c0 * fall) % 28 + 28) % 28;
@@ -472,9 +480,12 @@ class NeonFx {
         d[o + 3] = math.max(0.012, dist * f.pixelSize * wide * (drift == 0 ? 1 : math.min(1.0, 9 / math.max(1.0, dist))));
         d[o + 4] = len;
         d[o + 5] = 0;
-        d[o + 6] = col.x;
-        d[o + 7] = col.y;
-        d[o + 8] = col.z;
+        final c = weather == Weather.confetti ? _confetti[e % _confetti.length] : col;
+        // paper and petals turn over as they fall
+        if (tumble) d[o + 3] *= 0.25 + 0.75 * math.sin(f.time * (2 + c0 * 0.1) + o0 * 3).abs();
+        d[o + 6] = c.x;
+        d[o + 7] = c.y;
+        d[o + 8] = c.z;
         d[o + 9] = alpha;
         d[o + 10] = 0;
         d[o + 11] = lx / len;
