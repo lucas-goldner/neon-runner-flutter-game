@@ -41,7 +41,9 @@ class StreetLamps {
     final off = {for (final v in level.route['noLamps'] as List<dynamic>? ?? const []) (v as num).round()};
 
     int n = 0;
-    for (double s = 16; s < sp.length - 12; s += spacing, n++) {
+    // none in front of the finale
+    final end = sp.length - (level.isTokyo ? 12 : 48);
+    for (double s = 16; s < end; s += spacing, n++) {
       sp.sample(s, o);
       if (o.surface == 'hero_ramp' || o.surface == 'viaduct' || o.surface == 'ramp') continue;
       if (off.contains(s.round()) || movers.any((m) => (m - s).abs() < 6)) continue;

@@ -300,10 +300,17 @@ class TrackProps {
       spline.sample(s, a);
       spline.sample(s + 4, e);
       if (a.y > 0.05 || e.y > 0.05) continue;
-      if (!wet(a.x, a.z) && !wet(e.x, e.z)) continue;
       vm.Vector3 q(RouteSample o, double lat, double y) => vm.Vector3(o.x + o.rx * lat, y, o.z + o.rz * lat);
-      road.quad(q(a, -11.8, 0.04), q(a, 11.8, 0.04), q(e, 11.8, 0.04), q(e, -11.8, 0.04), up);
+      bool wetAt(double lat) => wet(a.x + a.rx * lat, a.z + a.rz * lat) || wet(e.x + e.rx * lat, e.z + e.rz * lat);
+      final all = wetAt(0);
+      if (all) road.quad(q(a, -11.8, 0.04), q(a, 11.8, 0.04), q(e, 11.8, 0.04), q(e, -11.8, 0.04), up);
       for (final sg in [-1.0, 1.0]) {
+        // a quay: only the edge of the road reaches over the water
+        if (!all) {
+          if (!wetAt(sg * 9.5) && !wetAt(sg * 6.5)) continue;
+          final l = math.min(sg * 4, sg * 11.8), r = math.max(sg * 4, sg * 11.8);
+          road.quad(q(a, l, 0.04), q(a, r, 0.04), q(e, r, 0.04), q(e, l, 0.04), up);
+        }
         final mid = q(a, sg * 11.9, 0.55) + (q(e, sg * 11.9, 0.55) - q(a, sg * 11.9, 0.55)) * 0.5;
         wall.box(mid, vm.Vector3(0.4, 1.1, 4.3), a.yaw);
       }
