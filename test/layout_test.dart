@@ -13,7 +13,9 @@ import 'package:neon_scramble/ui/maps_title_card.dart';
 
 const _cities = [
   'Tokyo', 'São Paulo', 'New York', 'London', 'Berlin', 'Rome', //
-  'Paris', 'Istanbul', 'Cairo', 'Hong Kong', 'Singapore', 'Sydney',
+  'Paris', 'Istanbul', 'Cairo', 'Hong Kong', 'Singapore', 'Sydney', //
+  'Venice', 'Reykjavík', 'Dubai', 'Mumbai', 'Bangkok', 'Seoul', //
+  'San Francisco', 'Mexico City', 'Rio de Janeiro', 'Cape Town',
 ];
 
 const _sizes = [Size(360, 640), Size(390, 844), Size(430, 932), Size(667, 375), Size(844, 390), Size(768, 1024), Size(1280, 720)];
@@ -66,7 +68,13 @@ void main() {
       expect(t.takeException(), isNull);
       _onScreen(t, find.text('PLAY'), size);
       await t.tap(find.text('PLAY'));
+      // the chosen city is in sight from the start; the others may take a swipe
+      _onScreen(t, find.text('Berlin'), size);
+      final card = t.getRect(find.byType(CityPicker));
+      expect(CityPickerLayout(size, cards.length).cardTop(size) - (size.height - card.top), inInclusiveRange(20, 150));
       for (final c in cards) {
+        await t.ensureVisible(find.text(c.name));
+        await t.pump();
         _onScreen(t, find.text(c.name), size);
         await t.tap(find.text(c.name));
       }

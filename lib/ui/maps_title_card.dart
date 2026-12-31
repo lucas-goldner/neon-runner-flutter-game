@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 
 import '../game/level_data.dart';
@@ -27,43 +28,13 @@ class MapsTitleCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
-    final compact = size.width <= 1180;
+    final compact = size.width <= 1560; // no room beside the card
     CityCard? city;
     for (final c in cities) {
       if (c.id == cityId) city = c;
     }
-    // an even grid: three columns on upright phones, six everywhere else
-    final cols = size.width < 560 ? 3 : 6;
-    const gap = 8.0;
-    final chipW = math.min(112.0, (size.width - 40 - 52 - 2 - gap * (cols - 1)) / cols);
-    final short = size.height < 480;
-    final chips = Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        for (int r = 0; r * cols < cities.length; r++)
-          Padding(
-            padding: EdgeInsets.only(top: r == 0 ? 0 : gap),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                for (int i = r * cols; i < math.min(cities.length, (r + 1) * cols); i++)
-                  Padding(
-                    padding: EdgeInsets.only(left: i == r * cols ? 0 : gap),
-                    child: SizedBox(
-                      width: chipW,
-                      child: _CityChip(
-                          card: cities[i],
-                          short: short,
-                          selected: cities[i].id == cityId,
-                          onTap: () => onCity(cities[i].id)),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-      ],
-    );
+    final layout = CityPickerLayout(size, cities.length);
+    final chips = CityPicker(layout: layout, cities: cities, cityId: cityId, onCity: onCity);
     final title = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -204,6 +175,128 @@ class _GraphicsPicker extends StatelessWidget {
   }
 }
 
+/// How the city picker is laid out on a screen of [size]: the whole grid where
+/// it fits, otherwise two or three rows that scroll sideways.
+class CityPickerLayout {
+  CityPickerLayout(Size size, this.count) {
+    chipH = size.height < 480 ? 38 : 49;
+    final width = size.width - 40 - 52 - 2;
+    if (size.width >= 560 && size.height >= 560) {
+      final n = math.min(8, ((width + gap) / (96 + gap)).floor());
+      // no lonely last row: 22 cities stand in 8 + 8 + 6 or 6 + 6 + 6 + 4
+      final r = (count / n).ceil();
+      if (r * (chipH + gap) <= size.height * .3) {
+        cols = n;
+        rows = r;
+        chipW = math.min(112, (width - gap * (n - 1)) / n);
+        return;
+      }
+    }
+    scrolls = true;
+    rows = size.height < 480 ? 2 : 3;
+    cols = (count / rows).ceil();
+    chipW = 98;
+    if (cols * (chipW + gap) - gap <= width) scrolls = false;
+  }
+
+  static const gap = 8.0;
+  final int count;
+  late final int rows, cols;
+  late final double chipW, chipH;
+  bool scrolls = false;
+
+  double get height => rows * (chipH + gap) - gap;
+
+  /// Distance from the bottom of the screen to the top of the start card.
+  double cardTop(Size size) => height + (size.width < 560 ? 280 : 198);
+}
+
+class CityPicker extends StatefulWidget {
+  const CityPicker({super.key, required this.layout, required this.cities, required this.cityId, required this.onCity});
+  final CityPickerLayout layout;
+  final List<CityCard> cities;
+  final String cityId;
+  final ValueChanged<String> onCity;
+
+  @override
+  State<CityPicker> createState() => _CityPickerState();
+}
+
+class _CityPickerState extends State<CityPicker> {
+  late final ScrollController _scroll = ScrollController(initialScrollOffset: _startAt());
+
+  /// Opens with the chosen city in sight.
+  double _startAt() {
+    final l = widget.layout, i = widget.cities.indexWhere((c) => c.id == widget.cityId);
+    return i < 0 ? 0 : math.max(0, (i ~/ l.rows - 1) * (l.chipW + CityPickerLayout.gap));
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = widget.layout, n = widget.cities.length;
+    Widget chip(int i) => SizedBox(
+          width: l.chipW,
+          height: l.chipH,
+          child: _CityChip(
+              card: widget.cities[i],
+              short: l.chipH < 40,
+              selected: widget.cities[i].id == widget.cityId,
+              onTap: () => widget.onCity(widget.cities[i].id)),
+        );
+    // the grid reads row by row; the strip fills column by column, so that
+    // swiping walks through the cities in order
+    final byColumn = l.scrolls;
+    final grid = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: CityPickerLayout.gap,
+      children: [
+        for (int r = 0; r < l.rows; r++)
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: CityPickerLayout.gap,
+            children: [
+              for (int c = 0; c < l.cols; c++)
+                if ((byColumn ? c * l.rows + r : r * l.cols + c) < n) chip(byColumn ? c * l.rows + r : r * l.cols + c),
+            ],
+          ),
+      ],
+    );
+    if (!l.scrolls) return grid;
+    return ListenableBuilder(
+      listenable: _scroll,
+      builder: (context, child) {
+        // the strip fades out where there is more to see
+        final p = _scroll.hasClients && _scroll.position.hasContentDimensions ? _scroll.position : null;
+        final before = (p?.pixels ?? _scroll.initialScrollOffset) > 4;
+        final after = p == null || p.pixels < p.maxScrollExtent - 4;
+        const full = Color(0xFFFFFFFF), faint = Color(0x2AFFFFFF);
+        return ShaderMask(
+          shaderCallback: (r) => LinearGradient(
+            colors: [before ? faint : full, full, full, after ? faint : full],
+            stops: const [0, .1, .86, 1],
+          ).createShader(r),
+          child: child,
+        );
+      },
+      child: ScrollConfiguration(
+        behavior: ScrollConfiguration.of(context)
+            .copyWith(scrollbars: false, dragDevices: PointerDeviceKind.values.toSet()),
+        child: SizedBox(
+          height: l.height,
+          child: SingleChildScrollView(controller: _scroll, scrollDirection: Axis.horizontal, child: grid),
+        ),
+      ),
+    );
+  }
+}
+
 /// City picker chip: name, country and route length.
 class _CityChip extends StatefulWidget {
   const _CityChip({required this.card, required this.selected, required this.onTap, this.short = false});
@@ -238,7 +331,7 @@ class _CityChipState extends State<_CityChip> {
           onTap: on ? null : widget.onTap,
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 140),
-            padding: EdgeInsets.symmetric(horizontal: 11, vertical: widget.short ? 5 : 8),
+            padding: EdgeInsets.symmetric(horizontal: 11, vertical: widget.short ? 3 : 6),
             decoration: BoxDecoration(
               color: accent.withValues(alpha: on ? .24 : (_hover ? .14 : .06)),
               borderRadius: BorderRadius.circular(12),
@@ -246,7 +339,7 @@ class _CityChipState extends State<_CityChip> {
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 FittedBox(
                   fit: BoxFit.scaleDown,

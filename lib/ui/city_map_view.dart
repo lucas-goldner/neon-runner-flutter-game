@@ -4,18 +4,22 @@ import 'dart:ui' as ui;
 import 'package:flutter/widgets.dart';
 
 import '../game/level_data.dart';
+import 'maps_title_card.dart' show CityPickerLayout;
 import 'ui_tokens.dart';
 
 /// Title-screen map for the OpenStreetMap cities: a dark street map fitted to
 /// the route, with a light pulse running along it from start to finale.
 class CityMapView extends StatelessWidget {
-  const CityMapView({super.key, required this.level, required this.time});
+  const CityMapView({super.key, required this.level, required this.time, required this.cities});
+
+  /// How many cities the start card offers: the map keeps clear of it.
+  final int cities;
   final ShibuyaLevel level;
   final double time;
 
   @override
   Widget build(BuildContext context) => RepaintBoundary(
-        child: CustomPaint(painter: _CityMapPainter(_CityMap.of(level), time), size: Size.infinite),
+        child: CustomPaint(painter: _CityMapPainter(_CityMap.of(level), time, cities), size: Size.infinite),
       );
 }
 
@@ -107,7 +111,8 @@ class _CityMap {
 }
 
 class _CityMapPainter extends CustomPainter {
-  _CityMapPainter(this.m, this.time);
+  _CityMapPainter(this.m, this.time, this.cities);
+  final int cities;
   final _CityMap m;
   final double time;
 
@@ -117,7 +122,7 @@ class _CityMapPainter extends CustomPainter {
     // Fit the route above the start card. Long north-south routes are turned
     // a quarter so they use the width of a landscape screen.
     final phone = size.width < 700;
-    final card = size.width < 560 ? 484.0 : 289.0; // top of the start card, from the bottom
+    final card = CityPickerLayout(size, cities).cardTop(size); // top of the start card, from the bottom
     final area = Rect.fromLTRB(phone ? 48 : 70, phone ? 70 : 56, size.width - (phone ? 48 : 70),
         math.max(size.height * .3, size.height - card - 30));
     // (and wide routes on a portrait phone use its height)

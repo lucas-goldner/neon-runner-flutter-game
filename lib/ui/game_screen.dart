@@ -419,7 +419,7 @@ class _NeonScrambleGameScreenState extends State<NeonScrambleGameScreen>
                     if (_controller.initialized && title)
                       _controller.level.isTokyo
                           ? ShibuyaMapView(level: _controller.level, time: _state.elapsed)
-                          : CityMapView(level: _controller.level, time: _state.elapsed),
+                          : CityMapView(level: _controller.level, time: _state.elapsed, cities: _cities.length),
                     if (title)
                       MapsTitleCard(
                         onPlay: _play,
