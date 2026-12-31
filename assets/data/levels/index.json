@@ -106,5 +106,95 @@
   "blurb": "Out through a laughing face, up over the harbour under a thousand tonnes of neon steel, and down to the glowing sails.",
   "accent": "#2BE4FF",
   "lengthM": 3148
+ },
+ {
+  "id": "venice",
+  "name": "Venice",
+  "country": "Italy",
+  "subtitle": "Canal Grande → Rialto → San Marco",
+  "blurb": "No streets, only water: sprint down the Grand Canal at acqua alta, through carnival and the Rialto arch, to a drowned San Marco.",
+  "accent": "#FF9E86",
+  "lengthM": 2777
+ },
+ {
+  "id": "reykjavik",
+  "name": "Reykjavík",
+  "country": "Iceland",
+  "subtitle": "Laugavegur → Crystal Hall → Hallgrímskirkja",
+  "blurb": "Polar night: between the paws of the Yule Cat, under a leaping whale of ice, through the glacier and up to the organ of stone.",
+  "accent": "#3DFFC0",
+  "lengthM": 3046
+ },
+ {
+  "id": "dubai",
+  "name": "Dubai",
+  "country": "United Arab Emirates",
+  "subtitle": "Gold Souk → Sheikh Zayed Road → Fountain Lake",
+  "blurb": "Under gold lanterns, through a ring of glowing script and over the metro line, all the way to a tower that climbs out of the picture.",
+  "accent": "#FFC24A",
+  "lengthM": 3535
+ },
+ {
+  "id": "mumbai",
+  "name": "Mumbai",
+  "country": "India",
+  "subtitle": "Marine Drive → CSMT → Gateway of India",
+  "blurb": "Monsoon night: dodge the waves on Marine Drive, race through the great terminus and a tunnel of marigolds to the Gateway.",
+  "accent": "#FF9A1F",
+  "lengthM": 4020
+ },
+ {
+  "id": "bangkok",
+  "name": "Bangkok",
+  "country": "Thailand",
+  "subtitle": "Yaowarat → Floating Market → Wat Arun",
+  "blurb": "Out of the steam of Chinatown, through the great red swing, down a canal of lotus lamps and up a skyway of paper lanterns to the Temple of Dawn.",
+  "accent": "#FFB42E",
+  "lengthM": 3627
+ },
+ {
+  "id": "seoul",
+  "name": "Seoul",
+  "country": "South Korea",
+  "subtitle": "Gwanghwamun → Cheonggyecheon → Namsan",
+  "blurb": "Blossom and pixels: through the palace gate, down a stream of a thousand lanterns, inside the Silver Wave and out to the tower on the hill.",
+  "accent": "#FF4FA3",
+  "lengthM": 3700
+ },
+ {
+  "id": "san_francisco",
+  "name": "San Francisco",
+  "country": "United States",
+  "subtitle": "Dragon Gate → Russian Hill → The Red Bridge",
+  "blurb": "Hang on tight: lantern hills, a street of flowers, a cable car to the sea, and a red bridge over the fog.",
+  "accent": "#FF5A36",
+  "lengthM": 3612
+ },
+ {
+  "id": "mexico_city",
+  "name": "Mexico City",
+  "country": "Mexico",
+  "subtitle": "Monumento → Alameda → Zócalo → Gran Templo",
+  "blurb": "Dance with giant sugar-skull puppets, burst through a pyramid of candles and chase the feathered serpent over the lost lake.",
+  "accent": "#FF9A1F",
+  "lengthM": 3618
+ },
+ {
+  "id": "rio",
+  "name": "Rio de Janeiro",
+  "country": "Brazil",
+  "subtitle": "Sambódromo → Arcos da Lapa → Pão de Açúcar",
+  "blurb": "Crash the carnival parade, ride the yellow tram over the white arches and tumble down a tiled stairway to the bay.",
+  "accent": "#FF2A86",
+  "lengthM": 4156
+ },
+ {
+  "id": "cape_town",
+  "name": "Cape Town",
+  "country": "South Africa",
+  "subtitle": "Swing Bridge → Long Street → Signal Hill",
+  "blurb": "The first light of day: race it from the harbour over a bridge of beads and up through Bo-Kaap, before Table Mountain catches fire.",
+  "accent": "#FF8A3C",
+  "lengthM": 3413
  }
 ]

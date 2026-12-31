@@ -29,8 +29,18 @@ Pick a city on the title map (or open one directly with `?city=rome` on the web)
 | Hong Kong (3.4 km) | Mong Kok → Temple Street → Victoria Harbour |
 | Singapore (3.4 km) | Telok Ayer → Marina Bay → Supertree Grove |
 | Sydney (3.1 km) | Milsons Point → Harbour Bridge → Opera House |
+| Venice (2.8 km) | Canal Grande → Rialto → San Marco |
+| Reykjavík (3.0 km) | Laugavegur → Crystal Hall → Hallgrímskirkja |
+| Dubai (3.5 km) | Gold Souk → Sheikh Zayed Road → Fountain Lake |
+| Mumbai (4.0 km) | Marine Drive → CSMT → Gateway of India |
+| Bangkok (3.6 km) | Yaowarat → Floating Market → Wat Arun |
+| Seoul (3.7 km) | Gwanghwamun → Cheonggyecheon → Namsan |
+| San Francisco (3.6 km) | Dragon Gate → Russian Hill → The Red Bridge |
+| Mexico City (3.6 km) | Monumento → Alameda → Zócalo → Gran Templo |
+| Rio de Janeiro (4.2 km) | Sambódromo → Arcos da Lapa → Pão de Açúcar |
+| Cape Town (3.4 km) | Swing Bridge → Long Street → Signal Hill |
 
-![Tokyo, São Paulo, New York, London, Berlin, Rome, Paris, Istanbul, Cairo, Hong Kong, Singapore and Sydney in the game](docs/compare/cities_in_game.jpg)
+![Tokyo, São Paulo, New York, London, Berlin, Rome, Paris, Istanbul, Cairo, Hong Kong, Singapore, Sydney, Venice, Reykjavík, Dubai, Mumbai, Bangkok, Seoul, San Francisco, Mexico City, Rio de Janeiro and Cape Town in the game](docs/compare/cities_in_game.jpg)
 
 Each city is a small Python file plus an OpenStreetMap extract in `tools/levelkit/cities/`; see `tools/levelkit/README.md` to change one or add your own.
 
