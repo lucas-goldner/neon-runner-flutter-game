@@ -27,7 +27,7 @@ OSM = citylib.fetch(DIR, 'osm', citylib.standard_query(r.BBOX))
 THEME = dict(
     deck='concrete', facade=dict(tower='#8FA9DC', mid='#A9A2B4', low='#D6B78C'), facade_style=dict(low='modern', mid='modern', tower='modern'),
     window='#FFDFA6', tree='#5E7A46', sign_spacing=10, ped_rails=False,
-    look=dict(zenith='#0B0A33', middle='#2A1A66', horizon='#D2603A', glow='#FF4F8A', glow_power=.7, orb='#E8743A', orb_size=.085, orb_height=.17, stars=.8, clouds=.14,
+    look=dict(water='#1C93AE', zenith='#0B0A33', middle='#2A1A66', horizon='#D2603A', glow='#FF4F8A', glow_power=.7, orb='#E8743A', orb_size=.085, orb_height=.17, stars=.8, clouds=.14,
               cloud_lit='#C8587E', cloud_dark='#1B1244', key='#FFD9B8', key_power=1.15, ambient=[1.08, .96, 1.08], neon=['#FFE0A0', TURQ, MAGENTA], lamp='#FFD8A0', trim=.62, media=.42,
               wetness=.32, haze=.22, saturation=1.12, weather='dust', fall_color='#FFD9A0', ground='#8A6E54', street='#26283A', pavement='#7A6858', roof='#5E4E66'))
 
@@ -275,18 +275,6 @@ def rooftop():
     return o
 
 
-def lagoon():
-    """A film of turquoise light on the lake (the game tints water with the
-    horizon, and an amber horizon makes it look like mud)."""
-    from shapely.ops import unary_union
-    ref = citylib.Proj(*r.REF)
-    real = [Polygon([ref.g(q) for q in ring]).buffer(0) for e in OSM if e['id'] == 175110538 for ring in citylib.rings_of(e)]
-    g = unary_union([q.buffer(.5) for q in real + [Polygon(LAKE_EAST), Polygon(LAKE_SOUTH)]])
-    g = max(getattr(g, 'geoms', [g]), key=lambda q: q.area).simplify(3.0)
-    pts = [(round(x, 1), round(z, 1)) for x, z in list(g.exterior.coords)[:-1]]
-    return [dict(p.prism(pts, .1, .2, '#0B5680', '#10AEC4', .25), alpha=.5)]
-
-
 def lake():
     """The fountain: crowns and cups in the basin, waves of jets either side
     of the view, boats."""
@@ -298,7 +286,7 @@ def lake():
                                  (268, -34, 'crown', 15, 14, 60, PEARL)):
         x, z = P(d, q)
         items.append((k, x, z, rr, n, h, c))
-    o = lagoon() + p.fountains(items)
+    o = p.fountains(items)
     for e in (-1, 1):
         o += p.wave_line([P(26 + 9 * i, e * (17 + 1.3 * i)) for i in range(14)], 17, [AMBER, GOLD, PEARL, TURQ], .2 + (e > 0) * .5)
         o += p.wave_line([P(150 + 7 * i * .6, e * (8 + 7 * i)) for i in range(8)], 34, [PEARL, TURQ, INDIGO], .3, .8)

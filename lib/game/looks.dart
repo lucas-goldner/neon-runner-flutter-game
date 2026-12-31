@@ -41,6 +41,7 @@ class CityLook {
     this.weather = Weather.rain,
     this.orbHeight = 0.36,
     this.fallColor,
+    this.water,
     this.aurora = 0,
     this.auroraLow = '#3DFFB0',
     this.auroraHigh = '#8A4DFF',
@@ -79,6 +80,7 @@ class CityLook {
       media: d('media', base.media),
       lamp: c('lamp', base.lamp),
       fallColor: j['fall_color'] as String?,
+      water: j['water'] as String?,
       aurora: d('aurora', base.aurora),
       auroraLow: c('aurora_low', base.auroraLow),
       auroraHigh: c('aurora_high', base.auroraHigh),
@@ -95,6 +97,9 @@ class CityLook {
 
   /// Colour of whatever falls or drifts through the air, if not the usual one.
   final String? fallColor;
+
+  /// What still water shines like where nothing is mirrored; the sky if unset.
+  final String? water;
 
   /// Northern lights: strength, and the colours of their lower and upper edge.
   final double aurora;
@@ -264,7 +269,7 @@ class CityShaders {
       ..setVec3('rim_b', look.neonRgb(1));
     s.water = await load('water');
     s.water.parameters
-      ..setVec3('sky', look.fog * 1.3)
+      ..setVec3('sky', look.water == null ? look.fog * 1.3 : _rgb(look.water!))
       ..setVec3('light_a', _rgb(look.lamp, 1.6))
       ..setVec3('light_b', look.neonRgb(0, 1.6));
     s.gem = await load('gem');

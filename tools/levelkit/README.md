@@ -215,6 +215,7 @@ and weather. All keys are optional:
 | `wetness` 0-1 | 0 dry stone, 0.5 damp, 0.9 deep mirror puddles |
 | `haze` 0-2, `saturation` 0.8-1.2 | |
 | `weather` | `rain`, `clear`, `dust` (blowing sand), `snow`, `confetti` (bright paper), `petals` (pink blossom), `embers` (rising sparks) |
+| `water` | sheen of seas and lakes; without it they take the colour of the sky at the horizon (a warm sky makes them brown) |
 | `fall_color` | colour of the flakes, petals, dust or embers, e.g. orange marigold petals |
 | `aurora` 0-1.5, `aurora_low`, `aurora_high` | northern lights: strength, colour of the hem and of the top |
 | `ground`, `street`, `pavement`, `roof` | base colours of the open ground, tarmac, pavements and flat roofs (defaults `#2A3140`, `#222937`, `#4A4F5C`, `#232C3E`): snow, sand, clay |

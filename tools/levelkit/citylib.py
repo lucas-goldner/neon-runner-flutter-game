@@ -1171,7 +1171,7 @@ LOOK_KEYS = {
     'stars': (0, 1), 'clouds': (0, 1), 'key_power': (0.4, 2), 'wetness': (0, 1), 'haze': (0, 2),
     'saturation': (0.8, 1.2), 'trim': (0, 1), 'media': (0, 1), 'ambient': list, 'neon': list,
     'weather': ('rain', 'clear', 'dust', 'snow', 'confetti', 'petals', 'embers'),
-    'fall_color': str, 'aurora': (0, 1.5), 'aurora_low': str, 'aurora_high': str, 'ground': str, 'street': str, 'pavement': str, 'roof': str,
+    'fall_color': str, 'water': str, 'aurora': (0, 1.5), 'aurora_low': str, 'aurora_high': str, 'ground': str, 'street': str, 'pavement': str, 'roof': str,
 }
 
 
